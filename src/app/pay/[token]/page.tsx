@@ -56,18 +56,18 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
           </div>
           <div className="border-t border-border pt-3">
             <div className="flex justify-between items-center mb-2">
-              <span className="text-ink-2">Total</span>
-              <span className="text-lg font-bold text-accent">{formatMoney(total)}</span>
+              <span className="text-ink-2 text-sm">Total</span>
+              <span className={balance < total ? 'text-ink-2 text-sm' : 'text-lg font-bold text-accent'}>{formatMoney(total)}</span>
             </div>
             {balance < total && (
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-ink-2">Already paid</span>
-                <span className="text-s-paid-text">{formatMoney(total - balance)}</span>
+              <div className="flex justify-between items-center mb-3">
+                <span className="text-ink-2 text-sm">Already paid</span>
+                <span className="text-s-paid-text text-sm">−{formatMoney(total - balance)}</span>
               </div>
             )}
-            <div className="flex justify-between items-center">
+            <div className={`flex justify-between items-center ${balance < total ? 'bg-accent-bg rounded-lg px-3 py-2' : ''}`}>
               <span className="text-ink font-medium">Balance due</span>
-              <span className="text-xl font-bold text-s-confirm-text">{formatMoney(Math.max(0, balance))}</span>
+              <span className={`${balance < total ? 'text-2xl' : 'text-xl'} font-bold text-s-confirm-text`}>{formatMoney(Math.max(0, balance))}</span>
             </div>
           </div>
         </div>

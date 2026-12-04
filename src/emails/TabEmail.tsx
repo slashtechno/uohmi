@@ -14,6 +14,7 @@ interface TabEmailProps {
 export function TabEmail({ kind, tab, items, total, balance, latest, payUrl }: TabEmailProps) {
   const format = (cents: number) => `$${(cents / 100).toFixed(2)}`
   const brand = getBrand(tab.mode)
+  const partial = balance > 0 && balance < total
   const attachmentCount = tab.receiptFileKeys?.length ?? 0
   const preheaders: Record<typeof kind, string> = {
     opened: brand.emailPreheaders.opened,
@@ -72,20 +73,20 @@ export function TabEmail({ kind, tab, items, total, balance, latest, payUrl }: T
                 <Hr style={{ borderColor: '#e5ddd6', margin: '24px 0' }} />
 
                 <Section style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <Text style={{ fontSize: '16px', fontWeight: '500' }}>Total</Text>
-                  <Text style={{ fontSize: '18px', fontWeight: 'bold', color: brand.accent.base }}>{format(total)}</Text>
+                  <Text style={partial ? { fontSize: '14px', color: '#7c6e67' } : { fontSize: '16px', fontWeight: '500' }}>Total</Text>
+                  <Text style={partial ? { fontSize: '14px', color: '#7c6e67' } : { fontSize: '18px', fontWeight: 'bold', color: brand.accent.base }}>{format(total)}</Text>
                 </Section>
 
-                {balance < total && (
-                  <Section style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                    <Text style={{ fontSize: '15px', color: '#7c6e67' }}>Already paid</Text>
-                    <Text style={{ fontSize: '15px', color: '#2a7a4a' }}>{format(total - balance)}</Text>
+                {partial && (
+                  <Section style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
+                    <Text style={{ fontSize: '14px', color: '#7c6e67' }}>Already paid</Text>
+                    <Text style={{ fontSize: '14px', color: '#2a7a4a' }}>−{format(total - balance)}</Text>
                   </Section>
                 )}
 
-                <Section style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Section style={{ display: 'flex', justifyContent: 'space-between', ...(partial ? { backgroundColor: brand.accent.bg, borderRadius: '8px', padding: '4px 16px' } : {}) }}>
                   <Text style={{ fontSize: '16px', fontWeight: 'bold' }}>Balance due</Text>
-                  <Text style={{ fontSize: '20px', fontWeight: 'bold', color: balance > 0 ? '#a04030' : '#2a7a4a' }}>{format(Math.max(0, balance))}</Text>
+                  <Text style={{ fontSize: partial ? '26px' : '20px', fontWeight: 'bold', color: balance > 0 ? '#a04030' : '#2a7a4a' }}>{format(Math.max(0, balance))}</Text>
                 </Section>
 
                 {tab.notes && (

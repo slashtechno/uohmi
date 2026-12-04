@@ -96,9 +96,13 @@ function InvoiceCard({ full }: { full: FullTab }) {
             </p>
           </div>
           <div className="text-right">
-            <p className="text-lg font-bold text-ink">{formatMoney(total)}</p>
-            {balance < total && (
-              <p className="text-xs text-s-paid-text">{formatMoney(total - balance)} paid</p>
+            {balance > 0 && balance < total ? (
+              <>
+                <p className="text-lg font-bold text-ink">{formatMoney(balance)} <span className="text-xs font-normal text-ink-2">left</span></p>
+                <p className="text-xs text-s-paid-text">{formatMoney(total - balance)} paid of {formatMoney(total)}</p>
+              </>
+            ) : (
+              <p className="text-lg font-bold text-ink">{formatMoney(total)}</p>
             )}
           </div>
         </div>

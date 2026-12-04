@@ -163,18 +163,18 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
         <div className="border-t border-border pt-4 mt-4">
           <div className="flex justify-between items-center mb-2">
-            <span className="text-ink-2">Total</span>
-            <span className="text-lg font-bold text-accent">{formatMoney(total)}</span>
+            <span className="text-ink-2 text-sm">Total</span>
+            <span className={confirmedPaid > 0 ? 'text-ink-2 text-sm' : 'text-lg font-bold text-accent'}>{formatMoney(total)}</span>
           </div>
           {confirmedPaid > 0 && (
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-ink-2">Paid</span>
-              <span className="text-s-paid-text">{formatMoney(confirmedPaid)}</span>
+            <div className="flex justify-between items-center mb-3">
+              <span className="text-ink-2 text-sm">Paid</span>
+              <span className="text-s-paid-text text-sm">−{formatMoney(confirmedPaid)}</span>
             </div>
           )}
-          <div className="flex justify-between items-center">
+          <div className={`flex justify-between items-center ${confirmedPaid > 0 ? 'bg-accent-bg rounded-lg px-3 py-2' : ''}`}>
             <span className="text-ink-2 font-medium">Balance</span>
-            <span className={`text-xl font-bold ${balance > 0 ? 'text-s-confirm-text' : 'text-s-paid-text'}`}>
+            <span className={`${confirmedPaid > 0 ? 'text-2xl' : 'text-xl'} font-bold ${balance > 0 ? 'text-s-confirm-text' : 'text-s-paid-text'}`}>
               {formatMoney(Math.max(0, balance))}
             </span>
           </div>

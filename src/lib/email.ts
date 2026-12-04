@@ -37,7 +37,7 @@ export async function sendTabEmail(args: {
   latest?: string
 }) {
   const payUrl = `${appUrl()}/pay/${args.tab.token}`
-  const subject = subjects[args.kind](args.total)
+  const subject = subjects[args.kind](Math.max(0, args.balance))
   
   if (process.env.RESEND_API_KEY) {
     await getResend().emails.send({
@@ -53,6 +53,7 @@ export async function sendTabEmail(args: {
   }
 }
 
+// Amount is the outstanding balance, not the invoice total, so partially paid invoices show what's still due.
 const subjects: Record<Kind, (total: number) => string> = {
   opened: (t) => `New Invoice: $${(t / 100).toFixed(2)}`,
   "item-added": (t) => `Invoice Updated — Now $${(t / 100).toFixed(2)}`,
