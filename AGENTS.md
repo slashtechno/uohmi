@@ -13,7 +13,7 @@ Personal invoice tracker — send itemized tabs to people who owe you money, tra
 
 ## Auth
 
-Single-admin. `ADMIN_PASSWORD` to log in; session cookie value compared to `SESSION_SECRET` in `src/proxy.ts`. Public routes: `/login`, `/pay/*`, `/api/public/*`, `/api/auth/login`, `/api/payments` (exact — payer POST).
+Single-admin. `ADMIN_PASSWORD` to log in; session cookie value compared to `SESSION_SECRET` in `src/proxy.ts`. Public routes: `/login`, `/pay/*`, `/api/public/*`, `/api/auth/login`, `/api/payments` (exact — payer POST). Payers load receipts via `/api/public/tabs/<token>/files/<key>`, authorized by the pay token (rotating the link revokes them); `/api/files/*` is admin-only.
 
 ## Key conventions
 

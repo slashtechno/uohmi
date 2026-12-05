@@ -21,7 +21,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
 
   const receiptUrls = (tab.receiptFileKeys ?? []).map(key => ({
     key,
-    url: `/api/files/${key.split('/').map(encodeURIComponent).join('/')}`,
+    url: `/api/public/tabs/${token}/files/${key.split('/').map(encodeURIComponent).join('/')}`,
   }))
 
   const brand = getBrand(tab.mode)
