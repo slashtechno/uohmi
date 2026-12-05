@@ -7,6 +7,7 @@ function isPublic(pathname: string): boolean {
     pathname === '/login' ||
     pathname.startsWith('/pay/') ||
     pathname.startsWith('/api/public/') ||
+    pathname.startsWith('/api/files/') ||  // receipt attachments shown on /pay/*; route itself only serves keys referenced by a tab
     pathname === '/api/auth/login' ||
     pathname === '/api/payments'  // payer POST; /api/payments/*/confirm is admin-only
   )
