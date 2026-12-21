@@ -8,14 +8,14 @@ import {
 } from './schema'
 
 export type { Attachment, Item, Payment, PaymentMethod, Tab, TabStatus } from './schema'
-export { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, TAB_STATUSES } from './schema'
+export { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from './schema'
 
 // Rows come back in insertion order (both drivers append), which is the order things happened.
 const now = () => new Date().toISOString()
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 
-export async function listTabs(): Promise<Tab[]> {
+async function listTabs(): Promise<Tab[]> {
   return parseRows('Tabs', tabRow, await (await getDriver()).all('Tabs')).reverse()
 }
 
@@ -180,7 +180,7 @@ export interface Totals {
   pendingPayments: number
 }
 
-export function computeTotals(items: Pick<Item, 'amountCents'>[], payments: Pick<Payment, 'amountCents' | 'confirmed'>[]): Totals {
+function computeTotals(items: Pick<Item, 'amountCents'>[], payments: Pick<Payment, 'amountCents' | 'confirmed'>[]): Totals {
   const total = items.reduce((s, i) => s + i.amountCents, 0)
   const paid = payments.filter(p => p.confirmed).reduce((s, p) => s + p.amountCents, 0)
   return { total, paid, balance: total - paid, pendingPayments: payments.filter(p => !p.confirmed).length }

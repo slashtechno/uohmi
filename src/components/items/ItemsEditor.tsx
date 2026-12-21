@@ -31,7 +31,7 @@ export function rowsToItems(rows: ItemRow[]): { items: { description: string; am
   return { items }
 }
 
-export function rowsTotal(rows: ItemRow[]) {
+function rowsTotal(rows: ItemRow[]) {
   return rows.reduce((sum, r) => sum + (parseMoney(r.amount) ?? 0), 0)
 }
 

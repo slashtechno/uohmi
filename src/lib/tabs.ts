@@ -35,9 +35,9 @@ async function settleIfPaid(id: string) {
   if (detail.tab.status === 'CLOSED' && detail.total > 0 && detail.balance <= 0) await db.setTabStatus(id, 'PAID')
 }
 
-export interface Recipient { recipientName: string; recipientEmail: string }
+interface Recipient { recipientName: string; recipientEmail: string }
 
-export type CreateInput = Omit<db.NewTab, 'mode'> & {
+type CreateInput = Omit<db.NewTab, 'mode'> & {
   mode: db.Tab['mode']
   items: db.NewItem[]
   attachments: { key: string; name?: string }[]
@@ -164,7 +164,7 @@ export async function rejectPayment(id: string, paymentId: string) {
   await db.deletePayment(paymentId)
 }
 
-export type PaymentInput = { amountCents: number; method: db.PaymentMethod; note?: string }
+type PaymentInput = { amountCents: number; method: db.PaymentMethod; note?: string }
 
 /** A payment the admin saw happen (e.g. cash in hand), so it's confirmed from the start. */
 export async function recordPayment(id: string, p: PaymentInput) {

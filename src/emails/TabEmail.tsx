@@ -10,7 +10,7 @@ const BORDER = '#e5ddd6'
 const DUE = '#a04030'
 const PAID = '#2a7a4a'
 
-export interface TabEmailProps {
+interface TabEmailProps {
   event: EmailEvent
   tone: Tone
   recipientName: string
