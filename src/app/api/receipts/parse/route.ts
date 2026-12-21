@@ -14,7 +14,7 @@ export const POST = adminRoute(async req => {
   if (!body.success || !mediaType) return NextResponse.json({ error: 'Invalid key' }, { status: 400 })
 
   const bytes = await (await getDriver()).read(body.data.key)
-  if (!bytes) return NextResponse.json({ error: 'Could not read the uploaded file.' }, { status: 502 })
+  if (!bytes) return NextResponse.json({ error: "File storage isn't responding right now. Try again in a few minutes." }, { status: 503 })
   try {
     const parsed = await parseReceipt(bytes, mediaType)
     // The same file, or another of the same purchase (say, a second photo of one receipt).

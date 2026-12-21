@@ -31,7 +31,7 @@ export function ReceiptsCard({ tabId, files, canEdit }: { tabId: string; files: 
     <Card>
       <CardHeader title="Receipts" count={files.length} />
       {files.length > 0 && <div className="mb-4"><AttachmentGallery files={files} onRemove={canEdit ? key => remove(tabId, key) : undefined} /></div>}
-      {canEdit && <ReceiptDropzone uploads={uploads.uploads} onFiles={uploads.add} onRemove={uploads.remove} label="Attach receipts" />}
+      {canEdit && <ReceiptDropzone uploads={uploads.uploads} onFiles={uploads.add} onRemove={uploads.remove} onRetry={uploads.retry} label="Attach receipts" />}
     </Card>
   )
 }

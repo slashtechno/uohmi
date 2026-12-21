@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft } from 'lucide-react'
 import { appendRows, blankRow, ItemsEditor, rowsFrom, rowsToItems, type ItemRow } from '@/components/items/ItemsEditor'
 import { ModePicker } from '@/components/ModePicker'
-import { AttachToggle } from '@/components/receipts/AttachToggle'
+import { attachesFiles, readsItems, receiptUseHint, ReceiptUsePicker, type ReceiptUse } from '@/components/receipts/ReceiptUsePicker'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -23,14 +23,13 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
   const [recipientEmail, setRecipientEmail] = useState('')
   const [notes, setNotes] = useState('')
   const [rows, setRows] = useState<ItemRow[]>([blankRow()])
-  const [readItems, setReadItems] = useState(true)
-  const [attachFiles, setAttachFiles] = useState(true)
+  const [receiptUse, setReceiptUse] = useState<ReceiptUse>('read-attach')
   const [warnings, setWarnings] = useState<string[]>([])
   const [create, pending] = useAction(createTab)
   const memo = isMemo(mode)
 
   const uploads = useUploads({
-    parse: readItems,
+    parse: readsItems(receiptUse),
     onParsed: (parsed, upload) => {
       setRows(prev => appendRows(prev, rowsFrom(parsed.items, parsed.date)))
       setTitle(prev => prev || parsed.title)
@@ -43,7 +42,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
     if ('error' in items) return toast.error(items.error)
     await create({
       mode, title, notes, recipientName, recipientEmail: memo ? '' : recipientEmail,
-      items: items.items, attachments: attachFiles ? uploads.ready : [], finalize,
+      items: items.items, attachments: attachesFiles(receiptUse) ? uploads.ready : [], finalize,
     })
   }
 
@@ -80,20 +79,19 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
           </Field>
 
           <section className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-ink-2">Receipts</h2>
-              <label className="flex items-center gap-2 text-xs text-ink-2">
-                <input type="checkbox" checked={readItems} onChange={e => setReadItems(e.target.checked)} className="accent-[var(--accent)]" />
-                Read items from receipts
-              </label>
+              <ReceiptUsePicker options={['read-attach', 'read', 'attach']} value={receiptUse} onChange={setReceiptUse} />
             </div>
             <ReceiptDropzone
               uploads={uploads.uploads}
               onFiles={uploads.add}
               onRemove={uploads.remove}
-              label={!readItems ? 'Attach receipts' : attachFiles ? 'Add receipts to read and attach' : 'Add receipts to read'}
+              onRetry={uploads.retry}
+              attach={attachesFiles(receiptUse)}
+              label={readsItems(receiptUse) ? 'Add receipts to read' : 'Add receipts to attach'}
+              hint={receiptUseHint(receiptUse, !memo)}
             />
-            {readItems && <AttachToggle checked={attachFiles} onChange={setAttachFiles} payerSees={!memo} />}
             {warnings.length > 0 && <Notice tone="warning">{warnings.map(w => <p key={w}>{w}</p>)}</Notice>}
           </section>
 

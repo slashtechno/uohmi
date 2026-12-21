@@ -13,6 +13,8 @@ export type Upload = {
   /** Local object URL for images, so thumbnails don't wait on storage. */
   previewUrl?: string
   status: 'uploading' | 'parsing' | 'done' | 'error'
+  /** Items will be read out of it (so "uploading" is the first half of reading). */
+  reading: boolean
   key?: string
   sha256?: string
   parsed?: ParsedReceipt
@@ -20,6 +22,8 @@ export type Upload = {
   duplicate?: string
   error?: string
 }
+
+const STORAGE_DOWN = "File storage isn't responding right now. Try again in a few minutes."
 
 async function errorMessage(res: Response, fallback: string) {
   return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? fallback
@@ -36,10 +40,12 @@ const postJson = (url: string, body: unknown) =>
 /** Uploads the file. Unless it's going to be read (which checks for duplicates itself), also checks its hash. */
 async function uploadFile(file: File, hash: string, willParse: boolean) {
   const presign = await postJson('/api/uploads', { mediaType: file.type, sha256: willParse ? undefined : hash })
-  if (!presign.ok) throw new Error(await errorMessage(presign, 'Could not start the upload.'))
+    .catch(() => { throw new Error('No connection. Check it and try again.') })
+  if (!presign.ok) throw new Error(await errorMessage(presign, STORAGE_DOWN))
   const { key, uploadUrl, duplicate } = await presign.json() as { key: string; uploadUrl: string; duplicate?: string }
-  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file })
-  if (!put.ok) throw new Error('Upload failed.')
+  // The PUT goes straight to storage, so a network error here usually means storage is down.
+  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file }).catch(() => null)
+  if (!put?.ok) throw new Error(STORAGE_DOWN)
   return { key, duplicate }
 }
 
@@ -55,6 +61,8 @@ export function useUploads({ parse, onParsed }: { parse: boolean; onParsed?: (pa
   const [limit] = useState(() => pLimit(3))
   // Removed while still queued: skipped when their turn comes.
   const removed = useRef(new Set<string>())
+  // Kept until removed, so a failed file can be retried without choosing it again.
+  const originals = useRef(new Map<string, File>())
   const onParsedRef = useRef(onParsed)
   useEffect(() => { onParsedRef.current = onParsed })
 
@@ -91,16 +99,30 @@ export function useUploads({ parse, onParsed }: { parse: boolean; onParsed?: (pa
         type: file.type,
         previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
         status: 'uploading' as const,
+        reading: parse,
       },
     }))
     setUploads(prev => [...prev, ...added.map(a => a.upload)])
-    for (const { upload, file } of added) void limit(() => process(upload, file))
-  }, [limit, process])
+    for (const { upload, file } of added) {
+      originals.current.set(upload.id, file)
+      void limit(() => process(upload, file))
+    }
+  }, [limit, parse, process])
+
+  const retry = useCallback((id: string) => {
+    const file = originals.current.get(id)
+    const upload = uploads.find(u => u.id === id)
+    if (!file || !upload) return
+    const fresh = { ...upload, status: 'uploading' as const, error: undefined, key: undefined, parsed: undefined, reading: parse }
+    setUploads(prev => prev.map(u => (u.id === id ? fresh : u)))
+    void limit(() => process(fresh, file))
+  }, [uploads, limit, parse, process])
 
   const remove = useCallback((id: string) => setUploads(prev => {
     const gone = prev.find(u => u.id === id)
     if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
     removed.current.add(id)
+    originals.current.delete(id)
     return prev.filter(u => u.id !== id)
   }), [])
 
@@ -109,6 +131,7 @@ export function useUploads({ parse, onParsed }: { parse: boolean; onParsed?: (pa
       if (u.previewUrl) URL.revokeObjectURL(u.previewUrl)
       removed.current.add(u.id)
     })
+    originals.current.clear()
     return []
   }), [])
 
@@ -122,5 +145,5 @@ export function useUploads({ parse, onParsed }: { parse: boolean; onParsed?: (pa
     totalCents: u.parsed?.totalCents,
   }))
 
-  return { uploads, add, remove, reset, busy, ready }
+  return { uploads, add, remove, retry, reset, busy, ready }
 }
