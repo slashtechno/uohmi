@@ -12,7 +12,8 @@ const optionalText = (max: number) => text(max).optional().transform(v => v || u
 const id = z.string().min(1).max(32)
 const item = z.object({
   description: text(200).min(1, 'Every item needs a description.'),
-  amountCents: z.number().int().positive('Amounts must be above $0.').max(100_000_000),
+  // Negative items are credits or discounts; only zero is meaningless.
+  amountCents: z.number().int().min(-100_000_000).max(100_000_000).refine(n => n !== 0, 'Every item needs an amount.'),
 })
 const files = z.array(z.object({ key: z.string(), name: optionalText(200) })).max(50)
 const recipient = {

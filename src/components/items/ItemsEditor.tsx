@@ -25,7 +25,7 @@ export function rowsToItems(rows: ItemRow[]): { items: { description: string; am
     if (isBlank(row)) continue
     const amountCents = parseMoney(row.amount)
     if (!row.description.trim()) return { error: `Item ${i + 1} needs a description.` }
-    if (!amountCents || amountCents <= 0) return { error: `Item ${i + 1} needs an amount above $0.` }
+    if (!amountCents) return { error: `Item ${i + 1} needs an amount.` }
     items.push({ description: row.description.trim(), amountCents })
   }
   return { items }

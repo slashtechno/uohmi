@@ -6,9 +6,10 @@ export const formatMoney = (cents: number) => usd.format(cents / 100)
 
 /** Parses what someone types as an amount ("12", "$1,234.5", "12.345") into cents; null if it isn't one. */
 export function parseMoney(input: string): number | null {
-  const cleaned = input.trim().replace(/^\$/, '').replace(/,/g, '')
-  if (!/^\d*\.?\d*$/.test(cleaned) || !/\d/.test(cleaned)) return null
-  return Math.round(Number(cleaned) * 100)
+  // A leading minus (before or after the $) makes a credit, e.g. "-$5" or "$-5".
+  const cleaned = input.trim().replace(/^(-?)\$/, '$1').replace(/,/g, '')
+  if (!/^-?\d*\.?\d*$/.test(cleaned) || !/\d/.test(cleaned)) return null
+  return Math.round(Number(cleaned) * 100) || 0
 }
 
 /** Cents as the plain decimal an amount field shows when editing ("12.50"). */
