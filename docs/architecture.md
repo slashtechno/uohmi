@@ -1,0 +1,62 @@
+# Architecture
+
+uohmi is a Next.js App Router app with one admin (you) and any number of payers, who only ever see `/pay/<token>`.
+
+```
+src/
+  app/(admin)/      dashboard, /tabs/new, /tabs/[id]; layout checks the session
+  app/(public)/     /login, /pay/[token]
+  app/api/          uploads, receipt parsing, file serving (see "Uploads")
+  lib/tabs.ts       business operations: create, close, merge, payments, ...
+  lib/tab-rules.ts  what each tab allows (capabilities) and its status badge
+  lib/db/           schema, repository, gsdb and local drivers
+  lib/notify.ts     email (Resend + react-email) and push (ntfy); the memo gate
+  lib/branding.ts   every tone's copy and accent color
+  components/       ui/ primitives (Radix-based), items editor, receipts
+```
+
+## Data model
+
+Four tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and blank, null and missing cells all mean "unset".
+
+| Table | Columns | Notes |
+|---|---|---|
+| Tabs | id, token, recipientName, recipientEmail, status, mode, notes, createdAt, closedAt, title | `token` is the pay link; rotating it revokes the old link |
+| Items | id, tabId, description, amountCents, createdAt | |
+| Payments | id, tabId, amountCents, method, confirmed, senderNote, createdAt | payer claims start unconfirmed; admin-recorded ones are confirmed |
+| Files | id, tabId, key, name, createdAt | one row per attached receipt |
+
+Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
+
+**Status** is `OPEN` → `CLOSED` → `PAID`, or `FORGIVEN` from either live state. A closed tab whose balance reaches zero becomes `PAID` automatically. An open (running) tab that's paid up stays open, because more items may come.
+
+**Mode** is `onmi` (default tone), `uohmi` (pointed tone) or `memo`. A memo is private: it has no pay link (`getTabByToken` returns nothing for it), never emails or pushes, and doesn't need a recipient. "Send as invoice" converts it. Legacy values `defraymi`/`spotmi` read as `onmi`.
+
+## Storage drivers
+
+`getDriver()` picks one:
+
+- **gsdb** (`lib/db/gsdb.ts`): a self-hosted REST proxy over Google Sheets. Inserts are batched. PATCH and DELETE by field affect every matching row, which merge and cascade-delete rely on. Writes to a column the sheet lacks are refused, because gsdb would silently drop the field. Retries 429 always and 502 only on GETs.
+- **local** (`lib/db/local.ts`): JSON in `.data/db.json` and files in `.data/files/`, served by `/api/dev-storage`. Used when `GSDB_URL` is unset or `local`; refuses to run in production. Tests use it too.
+
+`bun run migrate` (`scripts/migrate.ts`) brings a gsdb sheet in line with `TABLES`. It's a dry run unless `--apply`, and only ever adds things. `--rename-tone` rewrites legacy mode values. `--drop-legacy` removes the old `Tabs.receiptFileKeys` column once every key is in Files.
+
+## Uploads
+
+Vercel caps function bodies at 4.5 MB, so file bytes never pass through a function:
+
+1. The browser asks `POST /api/uploads` for a presigned URL to `uploads/<nanoid>.<ext>` and PUTs the file there.
+2. To read items, it sends `POST /api/receipts/parse {key}`. The server reads the file from storage and asks the model (`lib/receipt-parser.ts`). Total mismatches are retried once and otherwise returned as warnings.
+3. Attaching inserts a Files row with that same key. One upload serves both reading and attaching.
+
+An upload with no Files row after an hour is deleted on the next upload. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Deleting a tab deletes its files.
+
+Admins load files through `/api/files/<key>`. Payers load them through `/api/public/tabs/<token>/files/<key>`, which only serves keys attached to that tab.
+
+## Auth
+
+`ADMIN_PASSWORD` logs in. The session cookie is an HMAC of `SESSION_SECRET`, compared in constant time, so rotating the secret signs everyone out. `src/proxy.ts` redirects signed-out requests to `/login`, except `/login`, `/pay/*` and `/api/public/*`. Because server actions can be posted to any URL, each admin action and route also checks the session itself (`adminAction`/`adminRoute` in `lib/action.ts`).
+
+## Notifications
+
+`lib/notify.ts` is the only place that sends anything. `emailPayer(event, tab)` returns `skipped` for memos and for tabs without an email address. Outside production with no `RESEND_API_KEY`, it writes the HTML to `.data/emails/` instead. A failed email never fails the action: the toast says the email didn't send. `pushAdmin` sends ntfy pushes when a payer opens their link or reports a payment, and also skips memos.
