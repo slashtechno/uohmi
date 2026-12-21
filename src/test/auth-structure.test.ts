@@ -10,7 +10,9 @@ const APP = path.join(import.meta.dir, '..', 'app')
 const files = (pattern: string) => [...new Glob(pattern).scanSync(APP)]
 
 test('every non-public route handler is wrapped in adminRoute', () => {
-  for (const file of files('api/**/route.ts')) {
+  const routes = files('api/**/route.ts')
+  expect(routes.length).toBeGreaterThan(0)
+  for (const file of routes) {
     const source = readFileSync(path.join(APP, file), 'utf8')
     const url = `/${path.dirname(file).replace(/\[\.\.\.(\w+)\]/g, 'x/y').replace(/\[(\w+)\]/g, 'x')}/`
     const isPublic = PUBLIC_PATHS.some(p => p.test(url))
@@ -23,7 +25,12 @@ test('every non-public route handler is wrapped in adminRoute', () => {
 })
 
 test('every admin server action is wrapped in adminAction', () => {
-  for (const file of files('(admin)/**/actions.ts')) {
+  // Found by directive, not file name, so a new 'use server' module can't slip past.
+  const actionFiles = files('**/*.{ts,tsx}')
+    .filter(f => !f.startsWith('(public)/'))
+    .filter(f => /^\s*['"]use server['"]/.test(readFileSync(path.join(APP, f), 'utf8')))
+  expect(actionFiles).toContain('(admin)/tabs/actions.ts')
+  for (const file of actionFiles) {
     const source = readFileSync(path.join(APP, file), 'utf8')
     for (const [, name, rest] of source.matchAll(/^export const (\w+) = (.*)$/gm)) {
       expect(`${file} ${name}: ${rest.startsWith('adminAction(') ? 'adminAction' : 'unguarded'}`).toBe(`${file} ${name}: adminAction`)

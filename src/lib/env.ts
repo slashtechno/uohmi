@@ -28,6 +28,7 @@ const schema = z.object({
   NEXT_PUBLIC_APP_URL: optional,
   VERCEL_PROJECT_PRODUCTION_URL: optional,
   VERCEL_URL: optional,
+  PORT: optional,
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 })
 
@@ -57,5 +58,5 @@ export function appUrl(): string {
   if (e.NEXT_PUBLIC_APP_URL) return e.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')
   if (e.VERCEL_PROJECT_PRODUCTION_URL) return `https://${e.VERCEL_PROJECT_PRODUCTION_URL}`
   if (e.VERCEL_URL) return `https://${e.VERCEL_URL}`
-  return `http://localhost:${process.env.PORT ?? 3000}`
+  return `http://localhost:${e.PORT ?? 3000}`
 }
