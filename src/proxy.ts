@@ -1,47 +1,23 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
+import { isValidSession, SESSION_COOKIE } from '@/lib/auth'
 
-const COOKIE = 'uohmi_session'
-
-function isPublic(pathname: string): boolean {
-  return (
-    pathname === '/login' ||
-    pathname.startsWith('/pay/') ||
-    pathname.startsWith('/api/public/') ||
-    pathname === '/api/auth/login' ||
-    pathname === '/api/payments'  // payer POST; /api/payments/*/confirm is admin-only
-  )
-}
-
-function isAuthenticated(req: NextRequest): boolean {
-  const expected = process.env.SESSION_SECRET
-  if (!expected) return false  // fail closed if misconfigured
-  const session = req.cookies.get(COOKIE)?.value
-  return !!session && session === expected
-}
+// First line of defense: sends signed-out visitors to /login. Admin server actions and route handlers
+// check the session again themselves (lib/action.ts), because actions can be posted to any path.
+export const PUBLIC_PATHS = [/^\/login$/, /^\/pay\//, /^\/api\/public\//]
 
 export function proxy(req: NextRequest) {
-  const { pathname } = req.nextUrl
-  const authed = isAuthenticated(req)
+  const { pathname, search } = req.nextUrl
+  const authed = isValidSession(req.cookies.get(SESSION_COOKIE)?.value)
 
-  // Redirect authenticated users away from /login
-  if (pathname === '/login' && authed) {
-    return NextResponse.redirect(new URL('/', req.url))
-  }
+  if (pathname === '/login' && authed) return NextResponse.redirect(new URL('/', req.url))
+  if (authed || PUBLIC_PATHS.some(p => p.test(pathname))) return NextResponse.next()
 
-  if (isPublic(pathname)) return NextResponse.next()
-
-  if (authed) return NextResponse.next()
-
-  // API routes: return 401 instead of an HTML redirect
-  if (pathname.startsWith('/api/')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  const loginUrl = new URL('/login', req.url)
-  loginUrl.searchParams.set('next', pathname)
-  return NextResponse.redirect(loginUrl)
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const login = new URL('/login', req.url)
+  login.searchParams.set('next', pathname + search)
+  return NextResponse.redirect(login)
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|icons).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)'],
 }

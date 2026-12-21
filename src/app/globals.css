@@ -1,79 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  /* Backgrounds */
-  --bg:          #faf8f5;
-  --card:        #ffffff;
-  --card-hover:  #fdf9f6;
+  --bg: #faf8f5;
+  --card: #ffffff;
+  --card-hover: #f7f2ed;
+  --border: #e5ddd6;
+  --border-strong: #b8a89e;
 
-  /* Borders */
-  --border:      #e5ddd6;
-  --border-focus:#b8a89e;
+  --ink: #2c2825;
+  --ink-2: #7c6e67;
+  --ink-3: #b0a197;
 
-  /* Text */
-  --ink:         #2c2825;
-  --ink-2:       #7c6e67;
-  --ink-3:       #c4b5ac;
-
-  /* Brand accent — dusty rose (uohmi) */
-  --accent:      #c4847a;
+  /* Accent: the app's own. Tab pages rescope it per mode (accentStyle in lib/branding.ts). */
+  --accent: #c4847a;
   --accent-dark: #a8685e;
-  --accent-bg:   #fdf0ee;
+  --accent-bg: #fdf0ee;
 
-  /* Brand accent — dusty blue (defraymi) */
-  --accent-defraymi:      #7a9cc4;
-  --accent-defraymi-dark: #5e7ea8;
-  --accent-defraymi-bg:   #eef3fb;
-
-  /* Status: DRAFT */
-  --s-draft-bg:    #f3f0ec;
-  --s-draft-text:  #6b6560;
-
-  /* Status: OPEN (running tab) — soft periwinkle */
-  --s-open-bg:     #e4ecff;
-  --s-open-text:   #354fa0;
-
-  /* Status: CLOSED (awaiting payment) — butter */
-  --s-closed-bg:   #fef6d0;
-  --s-closed-text: #9a6c00;
-
-  /* Status: PAID — sage */
-  --s-paid-bg:     #d8f0e0;
-  --s-paid-text:   #2a7a4a;
-
-  /* Status: FORGIVEN */
-  --s-forgiven-bg:   #f0ece8;
-  --s-forgiven-text: #8b7d74;
-
-  /* Status: payment to confirm — blush */
-  --s-confirm-bg:    #fde8e4;
-  --s-confirm-text:  #a04030;
-}
-
-/* Scoped brand-color override for defraymi-mode invoices — every existing
-   text-accent/bg-accent usage picks this up automatically via the cascade. */
-[data-mode="defraymi"] {
-  --accent:      var(--accent-defraymi);
-  --accent-dark: var(--accent-defraymi-dark);
-  --accent-bg:   var(--accent-defraymi-bg);
+  /* Status colors */
+  --s-open-bg: #e4ecff;
+  --s-open-text: #354fa0;
+  --s-closed-bg: #fef6d0;
+  --s-closed-text: #8a5f00;
+  --s-paid-bg: #d8f0e0;
+  --s-paid-text: #2a7a4a;
+  --s-forgiven-bg: #f0ece8;
+  --s-forgiven-text: #7d7068;
+  --s-confirm-bg: #fde8e4;
+  --s-confirm-text: #a04030;
+  --s-memo-bg: #e8efe3;
+  --s-memo-text: #4f6b45;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
   --color-accent-dark: var(--accent-dark);
   --color-accent-bg: var(--accent-bg);
-  --color-accent-defraymi: var(--accent-defraymi);
-  --color-accent-defraymi-dark: var(--accent-defraymi-dark);
-  --color-accent-defraymi-bg: var(--accent-defraymi-bg);
-  
-  --color-s-draft-bg: var(--s-draft-bg);
-  --color-s-draft-text: var(--s-draft-text);
+
   --color-s-open-bg: var(--s-open-bg);
   --color-s-open-text: var(--s-open-text);
   --color-s-closed-bg: var(--s-closed-bg);
@@ -84,8 +54,16 @@
   --color-s-forgiven-text: var(--s-forgiven-text);
   --color-s-confirm-bg: var(--s-confirm-bg);
   --color-s-confirm-text: var(--s-confirm-text);
-  
-  --font-serif: 'Georgia', 'Times New Roman', serif;
+  --color-s-memo-bg: var(--s-memo-bg);
+  --color-s-memo-text: var(--s-memo-text);
+
+  --font-serif: Georgia, "Times New Roman", serif;
+
+  --animate-fade-in: fade-in 0.2s ease-out;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px) }
+    to { opacity: 1; transform: none }
+  }
 }
 
 body {
@@ -95,40 +73,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Juice: universal button press */
-button:active:not(:disabled) {
-  transform: scale(0.97);
-  transition: transform 0.08s ease;
-}
+/* Inputs use the UI font; Georgia digits are hard to scan in amount fields. */
+input, textarea, select { font-family: ui-sans-serif, system-ui, sans-serif; }
 
-/* Juice: fade-in utility */
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(4px) }
-  to   { opacity: 1; transform: none }
-}
-.animate-fade-in { animation: fade-in 0.2s ease-out }
-
-/* iOS safe-area padding for bottom nav/buttons */
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px) }
-
-/* Focus styles */
 *:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-focus);
-}
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px) }
+
+.tabular { font-variant-numeric: tabular-nums; }

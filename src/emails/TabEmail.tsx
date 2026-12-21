@@ -1,148 +1,123 @@
-import { Html, Head, Body, Container, Section, Text, Button, Hr } from 'react-email'
-import { getBrand } from '@/lib/branding'
+import { Body, Button, Column, Container, Head, Hr, Html, Preview, Row, Section, Text } from 'react-email'
+import { TONE_BRANDS, type EmailEvent, type Tone } from '@/lib/branding'
+import { formatMoney, plural } from '@/lib/format'
 
-interface TabEmailProps {
-  kind: 'opened' | 'item-added' | 'finalized' | 'reminder' | 'cancelled' | 'link-updated' | 'merged'
-  tab: { recipientName: string; notes?: string; mode?: string | null; receiptFileKeys?: string[] }
+// Email clients ignore CSS variables and most of flexbox, so this uses literal colors and tables.
+const INK = '#2c2825'
+const INK_2 = '#7c6e67'
+const INK_3 = '#b0a197'
+const BORDER = '#e5ddd6'
+const DUE = '#a04030'
+const PAID = '#2a7a4a'
+
+export interface TabEmailProps {
+  event: EmailEvent
+  tone: Tone
+  recipientName: string
+  title?: string
+  notes?: string
   items: { description: string; amountCents: number }[]
   total: number
   balance: number
+  attachmentCount: number
+  /** What was just added, for `items-added`. */
   latest?: string
+  /** For `merged`: whether the payer had a link to the tab that was merged away. */
+  replacedLink?: boolean
   payUrl: string
 }
 
-export function TabEmail({ kind, tab, items, total, balance, latest, payUrl }: TabEmailProps) {
-  const format = (cents: number) => `$${(cents / 100).toFixed(2)}`
-  const brand = getBrand(tab.mode)
+const amountRow = (label: string, value: string, style: { label?: object; value?: object } = {}) => (
+  <Row>
+    <Column><Text style={{ margin: '6px 0', fontSize: '15px', ...style.label }}>{label}</Text></Column>
+    <Column align="right"><Text style={{ margin: '6px 0', fontSize: '15px', whiteSpace: 'nowrap', ...style.value }}>{value}</Text></Column>
+  </Row>
+)
+
+export function TabEmail(props: TabEmailProps) {
+  const { event, tone, recipientName, title, notes, items, total, balance, attachmentCount, latest, replacedLink, payUrl } = props
+  const brand = TONE_BRANDS[tone]
+  const intro = brand.emailIntro[event](latest ?? '')
   const partial = balance > 0 && balance < total
-  const attachmentCount = tab.receiptFileKeys?.length ?? 0
-  const preheaders: Record<typeof kind, string> = {
-    opened: brand.emailPreheaders.opened,
-    'item-added': brand.emailPreheaders['item-added'](latest ?? ''),
-    finalized: brand.emailPreheaders.finalized,
-    reminder: brand.emailPreheaders.reminder,
-    cancelled: brand.emailPreheaders.cancelled,
-    'link-updated': brand.emailPreheaders['link-updated'],
-    merged: brand.emailPreheaders.merged,
-  }
+  const note = notes && (
+    <Section style={{ margin: '24px 0 0', padding: '12px 16px', backgroundColor: brand.accent.bg, borderRadius: '8px' }}>
+      <Text style={{ margin: 0, fontSize: '14px', color: brand.accent.dark, fontStyle: 'italic' }}>&ldquo;{notes}&rdquo;</Text>
+    </Section>
+  )
+  const footnote = (text: string) => (
+    <Text style={{ margin: '24px 0 0', fontSize: '13px', color: INK_3, textAlign: 'center' }}>{text}</Text>
+  )
 
   return (
     <Html lang="en">
       <Head />
-      <Body style={{ fontFamily: 'Georgia, Times New Roman, serif', backgroundColor: '#faf8f5', color: '#2c2825' }}>
-        <Container style={{ maxWidth: '600px', margin: '0 auto', padding: '40px 20px' }}>
-          <Section style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '32px', border: '1px solid #e5ddd6' }}>
-            <Text style={{ fontSize: '24px', fontWeight: 'bold', color: brand.accent.base, marginBottom: '16px', fontFamily: 'Georgia, serif' }}>
-              {brand.name}
-            </Text>
-            <Text style={{ fontSize: '16px', lineHeight: '1.6', marginBottom: '24px' }}>
-              {preheaders[kind]}
-            </Text>
+      <Preview>{intro}</Preview>
+      <Body style={{ margin: 0, fontFamily: 'Georgia, "Times New Roman", serif', backgroundColor: '#faf8f5', color: INK }}>
+        <Container style={{ maxWidth: '560px', margin: '0 auto', padding: '32px 16px' }}>
+          <Section style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '28px', border: `1px solid ${BORDER}` }}>
+            <Text style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 'bold', color: brand.accent.base }}>{brand.name}</Text>
+            <Text style={{ margin: '0 0 8px', fontSize: '16px', lineHeight: '1.6' }}>Hi {recipientName},</Text>
+            <Text style={{ margin: '0 0 20px', fontSize: '16px', lineHeight: '1.6' }}>{intro}</Text>
 
-            {kind === 'cancelled' ? (
+            {event === 'cancelled' ? (
               <>
-                <Text style={{ fontSize: '16px', lineHeight: '1.6', marginBottom: '24px' }}>
-                  Hi {tab.recipientName}, the invoice sent to you has been cancelled. You don&apos;t owe anything.
+                <Text style={{ fontSize: '15px', lineHeight: '1.6' }}>
+                  The invoice{title ? ` for ${title}` : ''} has been cancelled, so there&apos;s nothing to pay.
                 </Text>
-                {tab.notes && (
-                  <Section style={{ marginBottom: '24px', padding: '16px', backgroundColor: brand.accent.bg, borderRadius: '8px' }}>
-                    <Text style={{ fontSize: '14px', color: brand.accent.dark, fontStyle: 'italic' }}>&ldquo;{tab.notes}&rdquo;</Text>
-                  </Section>
-                )}
-                <Text style={{ fontSize: '14px', color: '#7c6e67', fontStyle: 'italic' }}>
-                  No further action is needed on your part.
-                </Text>
+                {note}
               </>
             ) : (
               <>
-                {kind === 'opened' && (
-                  <Text style={{ fontSize: '14px', color: '#7c6e67', marginBottom: '24px', fontStyle: 'italic' }}>
-                    {brand.emailOpener}
-                  </Text>
-                )}
+                {title && <Text style={{ margin: '0 0 4px', fontSize: '17px', fontWeight: 'bold' }}>{title}</Text>}
+                {event === 'opened' && <Text style={{ margin: '0 0 16px', fontSize: '14px', color: INK_2, fontStyle: 'italic' }}>{brand.emailOpener}</Text>}
 
-                <Section style={{ marginBottom: '24px' }}>
+                <Section>
                   {items.map((item, i) => (
-                    <Section key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: i < items.length - 1 ? '1px solid #f3f0ec' : 'none' }}>
-                      <Text style={{ fontSize: '15px' }}>{item.description}</Text>
-                      <Text style={{ fontSize: '15px', fontWeight: '500' }}>{format(item.amountCents)}</Text>
-                    </Section>
+                    <Row key={i} style={{ borderBottom: i < items.length - 1 ? '1px solid #f3f0ec' : undefined }}>
+                      <Column><Text style={{ margin: '10px 12px 10px 0', fontSize: '15px' }}>{item.description}</Text></Column>
+                      <Column align="right"><Text style={{ margin: '10px 0', fontSize: '15px', whiteSpace: 'nowrap' }}>{formatMoney(item.amountCents)}</Text></Column>
+                    </Row>
                   ))}
                 </Section>
 
-                <Hr style={{ borderColor: '#e5ddd6', margin: '24px 0' }} />
+                <Hr style={{ borderColor: BORDER, margin: '16px 0' }} />
 
-                <Section style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <Text style={partial ? { fontSize: '14px', color: '#7c6e67' } : { fontSize: '16px', fontWeight: '500' }}>Total</Text>
-                  <Text style={partial ? { fontSize: '14px', color: '#7c6e67' } : { fontSize: '18px', fontWeight: 'bold', color: brand.accent.base }}>{format(total)}</Text>
-                </Section>
+                {partial ? (
+                  <>
+                    {amountRow('Total', formatMoney(total), { label: { color: INK_2, fontSize: '14px' }, value: { color: INK_2, fontSize: '14px' } })}
+                    {amountRow('Already paid', `−${formatMoney(total - balance)}`, { label: { color: INK_2, fontSize: '14px' }, value: { color: PAID, fontSize: '14px' } })}
+                  </>
+                ) : amountRow('Total', formatMoney(total), { label: { color: INK_2 } })}
+                {amountRow('Balance due', formatMoney(Math.max(0, balance)), {
+                  label: { fontWeight: 'bold', fontSize: '16px' },
+                  value: { fontWeight: 'bold', fontSize: '22px', color: balance > 0 ? DUE : PAID },
+                })}
 
-                {partial && (
-                  <Section style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                    <Text style={{ fontSize: '14px', color: '#7c6e67' }}>Already paid</Text>
-                    <Text style={{ fontSize: '14px', color: '#2a7a4a' }}>−{format(total - balance)}</Text>
-                  </Section>
-                )}
-
-                <Section style={{ display: 'flex', justifyContent: 'space-between', ...(partial ? { backgroundColor: brand.accent.bg, borderRadius: '8px', padding: '4px 16px' } : {}) }}>
-                  <Text style={{ fontSize: '16px', fontWeight: 'bold' }}>Balance due</Text>
-                  <Text style={{ fontSize: partial ? '26px' : '20px', fontWeight: 'bold', color: balance > 0 ? '#a04030' : '#2a7a4a' }}>{format(Math.max(0, balance))}</Text>
-                </Section>
-
-                {tab.notes && (
-                  <Section style={{ marginTop: '24px', padding: '16px', backgroundColor: brand.accent.bg, borderRadius: '8px' }}>
-                    <Text style={{ fontSize: '14px', color: brand.accent.dark, fontStyle: 'italic' }}>&ldquo;{tab.notes}&rdquo;</Text>
-                  </Section>
-                )}
+                {note}
 
                 {attachmentCount > 0 && (
-                  <Text style={{ marginTop: '24px', fontSize: '14px', color: '#7c6e67', textAlign: 'center' }}>
-                    {attachmentCount === 1 ? '1 receipt is' : `${attachmentCount} receipts are`} available on your invoice page. Use the button below to view {attachmentCount === 1 ? 'it' : 'them'}.
+                  <Text style={{ margin: '24px 0 0', fontSize: '14px', color: INK_2, textAlign: 'center' }}>
+                    {plural(attachmentCount, 'receipt')} {attachmentCount === 1 ? 'is' : 'are'} on your invoice page.
                   </Text>
                 )}
 
-                <Section style={{ marginTop: '32px', textAlign: 'center' }}>
+                <Section style={{ marginTop: '28px', textAlign: 'center' }}>
                   <Button
                     href={payUrl}
-                    style={{
-                      backgroundColor: brand.accent.base,
-                      color: '#ffffff',
-                      padding: '16px 32px',
-                      borderRadius: '8px',
-                      fontSize: '16px',
-                      fontWeight: '500',
-                      textDecoration: 'none',
-                      display: 'inline-block',
-                    }}
+                    style={{ backgroundColor: brand.accent.base, color: '#ffffff', padding: '14px 28px', borderRadius: '8px', fontSize: '16px', textDecoration: 'none' }}
                   >
-                    View & settle up
+                    View &amp; settle up
                   </Button>
                 </Section>
 
-                {kind === 'opened' && (
-                  <Text style={{ marginTop: '24px', fontSize: '13px', color: '#c4b5ac', textAlign: 'center' }}>
-                    Still adding expenses — pay now or wait for the final total.
-                  </Text>
-                )}
-
-                {kind === 'finalized' && (
-                  <Text style={{ marginTop: '24px', fontSize: '13px', color: '#c4b5ac', textAlign: 'center' }}>
-                    {brand.emailPreheaders.finalized}
-                  </Text>
-                )}
-
-                {kind === 'merged' && (
-                  <Text style={{ marginTop: '24px', fontSize: '13px', color: '#c4b5ac', textAlign: 'center' }}>
-                    Your previous invoice link no longer works — use the button above.
-                  </Text>
-                )}
+                {event === 'opened' && footnote('Still adding expenses. Pay now or wait for the final total.')}
+                {event === 'finalized' && footnote(brand.emailIntro.finalized(''))}
+                {event === 'merged' && replacedLink && footnote('Your previous invoice link no longer works. Use the button above.')}
               </>
             )}
           </Section>
 
-          <Text style={{ marginTop: '24px', fontSize: '12px', color: '#c4b5ac', textAlign: 'center' }}>
-            {brand.emailFooterTagline}
-          </Text>
+          <Text style={{ margin: '20px 0 0', fontSize: '12px', color: INK_3, textAlign: 'center' }}>{brand.emailFooter}</Text>
         </Container>
       </Body>
     </Html>

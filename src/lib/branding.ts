@@ -1,70 +1,101 @@
-// Two invoicing tones. defraymi is the default — softer, for when the debt came from an
-// offer ("get it, I got you") or just needs a low-key nudge. uohmi is opt-in, for when
-// you fronted money unprompted and want the classic, pointed framing.
-export type Mode = 'uohmi' | 'defraymi'
+// All brand copy and accent colors. Components use the `accent` Tailwind tokens; a tab's page sets
+// them to its mode's colors with accentStyle(), and the email template uses the hex values directly.
 
-export const DEFAULT_MODE: Mode = 'defraymi'
+export const APP = {
+  name: 'uohmi',
+  tagline: "For when they said they'd pay you back.",
+  repoUrl: 'https://github.com/slashtechno/uohmi',
+  themeColor: '#c4847a',
+} as const
 
-interface Brand {
+/** Tones that are sent to someone. `onmi` is the default: for when family offered to cover it. */
+export const TONES = ['onmi', 'uohmi'] as const
+export type Tone = (typeof TONES)[number]
+export const DEFAULT_TONE: Tone = 'onmi'
+
+/** A tab's mode: one of the invoice tones, or `memo` (private tracking; never notifies anyone). */
+export type Mode = Tone | 'memo'
+export const MODES: readonly Mode[] = [...TONES, 'memo']
+
+/**
+ * Stored value → mode. Only the literal "memo" is a memo, so a bad cell can never silence an invoice
+ * into a memo by accident. `defraymi`/`spotmi` are earlier names of `onmi` (migrate with `bun run migrate`).
+ */
+export function resolveMode(raw: unknown): Mode {
+  if (raw === 'memo' || raw === 'uohmi') return raw
+  return DEFAULT_TONE
+}
+
+export const isMemo = (mode: Mode): mode is 'memo' => mode === 'memo'
+
+export type EmailEvent = 'opened' | 'items-added' | 'finalized' | 'reminder' | 'cancelled' | 'link-updated' | 'merged'
+
+interface ToneBrand {
   name: string
+  /** Shown when choosing the tone. */
+  pickerLabel: string
+  pickerHint: string
   payPageTagline: string
-  alreadyPaid: string
+  paidMessage: string
   emailOpener: string
-  emailPreheaders: {
-    opened: string
-    'item-added': (latest: string) => string
-    finalized: string
-    reminder: string
-    cancelled: string
-    'link-updated': string
-    merged: string
-  }
-  emailFooterTagline: string
+  emailIntro: Record<EmailEvent, (latest: string) => string>
+  emailFooter: string
   accent: { base: string; dark: string; bg: string }
 }
 
-const sharedPreheaders = {
-  'item-added': (latest: string) => `Just added: ${latest}. Running total below.`,
-  cancelled: "The invoice has been cancelled. You're all clear.",
-  'link-updated': 'Your payment link has been updated. Use the button below.',
-  merged: 'Two tabs rolled into one. Updated total below.',
+const sharedIntro = {
+  'items-added': (latest: string) => `Just added: ${latest}. Running total below.`,
+  cancelled: () => "The invoice has been cancelled. You're all clear.",
+  'link-updated': () => 'Your payment link has been updated. Use the button below.',
+  merged: () => 'Two tabs rolled into one. Updated total below.',
 }
 
-const brands: Record<Mode, Brand> = {
-  uohmi: {
-    name: 'uohmi',
-    payPageTagline: 'A legally questionable record of kindness.',
-    alreadyPaid: "Settled. You're free. Your conscience is clean.",
-    emailOpener: 'A precise account of the damage.',
-    emailPreheaders: {
-      ...sharedPreheaders,
-      opened: "I'll add expenses as they come. Pay when convenient.",
-      finalized: "That's everything. No more surprises.",
-      reminder: 'Just checking in. The debt remains.',
-    },
-    emailFooterTagline: 'Sent via uohmi — memory is fallible, receipts are not.',
-    accent: { base: '#c4847a', dark: '#a8685e', bg: '#fdf0ee' },
-  },
-  defraymi: {
-    name: 'defraymi',
+export const TONE_BRANDS: Record<Tone, ToneBrand> = {
+  onmi: {
+    name: 'onmi',
+    pickerLabel: 'onmi',
+    pickerHint: 'They offered to cover it',
     payPageTagline: 'Just keeping track, nothing serious.',
-    alreadyPaid: 'Paid, appreciate it!',
-    emailOpener: 'A quick tally of the damage.',
-    emailPreheaders: {
-      ...sharedPreheaders,
-      opened: 'Adding this up as it comes together. Settle whenever works.',
-      finalized: "That's the full total — nothing more coming.",
-      reminder: "Friendly nudge — this one's still open.",
+    paidMessage: 'Paid, appreciate it!',
+    emailOpener: 'A quick rundown of the costs.',
+    emailIntro: {
+      ...sharedIntro,
+      opened: () => 'Adding this up as it comes together. Settle whenever works.',
+      finalized: () => "That's the full total, nothing more coming.",
+      reminder: () => "Friendly nudge: this one's still open.",
     },
-    emailFooterTagline: 'Sent via defraymi — because I might forget.',
+    emailFooter: 'Sent via onmi, because I might forget.',
     accent: { base: '#7a9cc4', dark: '#5e7ea8', bg: '#eef3fb' },
   },
+  uohmi: {
+    name: 'uohmi',
+    pickerLabel: 'uohmi',
+    pickerHint: 'You fronted it',
+    payPageTagline: 'A legally questionable record of kindness.',
+    paidMessage: "Settled. You're free. Your conscience is clean.",
+    emailOpener: 'A precise account of the damage.',
+    emailIntro: {
+      ...sharedIntro,
+      opened: () => "I'll add expenses as they come. Pay when convenient.",
+      finalized: () => "That's everything. No more surprises.",
+      reminder: () => 'Just checking in. The debt remains.',
+    },
+    emailFooter: 'Sent via uohmi: memory is fallible, receipts are not.',
+    accent: { base: '#c4847a', dark: '#a8685e', bg: '#fdf0ee' },
+  },
 }
 
-export function resolveMode(mode?: string | null): Mode {
-  return mode === 'uohmi' ? 'uohmi' : DEFAULT_MODE
+export const MEMO_BRAND = {
+  pickerLabel: 'memo',
+  pickerHint: 'Just for you, nothing is sent',
+  accent: { base: '#7f9a74', dark: '#5f7a55', bg: '#eef3ea' },
+} as const
+
+/** CSS variables that recolor the accent tokens inside an element for a tab's mode. */
+export function accentStyle(mode: Mode): React.CSSProperties {
+  const { base, dark, bg } = isMemo(mode) ? MEMO_BRAND.accent : TONE_BRANDS[mode].accent
+  return { '--accent': base, '--accent-dark': dark, '--accent-bg': bg } as React.CSSProperties
 }
 
-export function getBrand(mode?: string | null): Brand {
-  return brands[resolveMode(mode)]
-}
+/** Header wordmark: every tone, in its own accent. */
+export const WORDMARK: readonly Tone[] = ['uohmi', 'onmi']
