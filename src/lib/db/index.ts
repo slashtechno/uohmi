@@ -15,10 +15,6 @@ const now = () => new Date().toISOString()
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 
-async function listTabs(): Promise<Tab[]> {
-  return parseRows('Tabs', tabRow, await (await getDriver()).all('Tabs')).reverse()
-}
-
 export async function getTab(id: string): Promise<Tab | null> {
   const rows = await (await getDriver()).where('Tabs', 'id', id)
   return parseRows('Tabs', tabRow, rows)[0] ?? null
@@ -114,12 +110,12 @@ export async function deleteItem(id: string) {
 
 export async function addPayment(p: { tabId: string; amountCents: number; method: PaymentMethod; confirmed: boolean; senderNote?: string }) {
   await (await getDriver()).insert('Payments', [{
-    id: nanoid(10), createdAt: now(), ...p, confirmed: p.confirmed ? 'TRUE' : 'FALSE',
+    id: nanoid(10), createdAt: now(), ...p,
   }])
 }
 
 export async function confirmPayment(id: string) {
-  await (await getDriver()).update('Payments', 'id', id, { confirmed: 'TRUE' })
+  await (await getDriver()).update('Payments', 'id', id, { confirmed: true })
 }
 
 export async function deletePayment(id: string) {
@@ -194,15 +190,13 @@ export interface TabDetail extends Totals {
 }
 
 export async function getTabDetail(id: string): Promise<TabDetail | null> {
-  const driver = await getDriver()
-  const [tab, items, payments, attachments] = await Promise.all([
-    getTab(id),
-    driver.where('Items', 'tabId', id).then(r => parseRows('Items', itemRow, r)),
-    driver.where('Payments', 'tabId', id).then(r => parseRows('Payments', paymentRow, r)),
-    listAttachments(id),
-  ])
+  const byTab = { field: 'tabId', value: id }
+  const rows = await (await getDriver()).readMany({ Tabs: { field: 'id', value: id }, Items: byTab, Payments: byTab, Files: byTab })
+  const tab = parseRows('Tabs', tabRow, rows.Tabs)[0]
   if (!tab) return null
-  return { tab, items, payments, attachments, ...computeTotals(items, payments) }
+  const items = parseRows('Items', itemRow, rows.Items)
+  const payments = parseRows('Payments', paymentRow, rows.Payments)
+  return { tab, items, payments, attachments: parseRows('Files', fileRow, rows.Files), ...computeTotals(items, payments) }
 }
 
 export interface TabSummary extends Totals {
@@ -212,12 +206,10 @@ export interface TabSummary extends Totals {
 
 /** Every tab with its totals, newest first, from one read of each table. */
 export async function listTabSummaries(): Promise<TabSummary[]> {
-  const driver = await getDriver()
-  const [tabs, items, payments] = await Promise.all([
-    listTabs(),
-    driver.all('Items').then(r => parseRows('Items', itemRow, r)),
-    driver.all('Payments').then(r => parseRows('Payments', paymentRow, r)),
-  ])
+  const rows = await (await getDriver()).readMany({ Tabs: null, Items: null, Payments: null })
+  const tabs = parseRows('Tabs', tabRow, rows.Tabs).reverse()
+  const items = parseRows('Items', itemRow, rows.Items)
+  const payments = parseRows('Payments', paymentRow, rows.Payments)
   const group = <T extends { tabId: string }>(rows: T[]) => Map.groupBy(rows, r => r.tabId)
   const itemsByTab = group(items)
   const paymentsByTab = group(payments)

@@ -3,11 +3,15 @@ import type { Table } from './schema'
 
 export type Row = Record<string, unknown>
 export interface StoredFile { key: string; lastModified: number }
+/** A read of one table: every row (null), or the rows where `field` equals `value`. */
+export type Filter = { field: string; value: string } | null
 
-/** The storage backend: GSDB (Google Sheets + S3) in production, files under .data/ in local dev. */
+/** The storage backend: gsdb (Google Sheets + S3) in production, files under .data/ in local dev. */
 export interface Driver {
   all(table: Table): Promise<Row[]>
   where(table: Table, field: string, value: string): Promise<Row[]>
+  /** Several tables in one round trip (one Sheets read on gsdb, whose read budget is shared). */
+  readMany<T extends Table>(reads: Record<T, Filter>): Promise<Record<T, Row[]>>
   insert(table: Table, rows: Row[]): Promise<void>
   /** Patches every row where `field` equals `value`. */
   update(table: Table, field: string, value: string, patch: Row): Promise<void>

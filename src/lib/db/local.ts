@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { Driver, Row } from './driver'
+import type { Driver, Filter, Row } from './driver'
 import { TABLES, type Table } from './schema'
 
 // Local development driver: tables in .data/db.json, files in .data/files/. Uploads go through
@@ -37,12 +37,17 @@ export function localDriver(): Driver {
     await writeFile(DB_FILE, JSON.stringify(db, null, 2))
   }
   const matches = (field: string, value: string) => (r: Row) => String(r[field] ?? '') === value
-  const withRowNumbers = (rows: Row[]) => rows.map((r, i) => ({ ...r, _row: i + 1 }))
   const fileUrl = (key: string) => `/api/dev-storage/${key}`
 
   return {
-    all: async table => withRowNumbers((await load())[table]),
-    where: async (table, field, value) => withRowNumbers((await load())[table]).filter(matches(field, value)),
+    all: async table => (await load())[table],
+    where: async (table, field, value) => (await load())[table].filter(matches(field, value)),
+    async readMany<T extends Table>(reads: Record<T, Filter>) {
+      const db = await load()
+      const entries = (Object.entries(reads) as [T, Filter][]).map(([table, f]) =>
+        [table, f ? db[table].filter(matches(f.field, f.value)) : db[table]])
+      return Object.fromEntries(entries) as Record<T, Row[]>
+    },
     insert: (table, rows) => locked(async () => {
       const db = await load()
       db[table].push(...rows)

@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { resolveMode } from '../branding'
 
-// Table columns. The GSDB driver refuses to write a field missing from the sheet
-// (GSDB would drop it silently), and `bun run migrate` adds whatever is listed here but missing there.
+// Table columns. gsdb rejects a write to a field the sheet lacks (400 unknown_columns), and
+// `bun run migrate` adds whatever is listed here but missing there, with the types below.
 export const TABLES = {
   Tabs: ['id', 'token', 'recipientName', 'recipientEmail', 'status', 'mode', 'notes', 'createdAt', 'closedAt', 'title'],
   Items: ['id', 'tabId', 'description', 'amountCents', 'createdAt'],
@@ -12,8 +12,14 @@ export const TABLES = {
 
 export type Table = keyof typeof TABLES
 
-// A cell that was never written can come back as null, undefined or "" depending on its position in
-// the row (GSDB fills only cells past a row's last value with null), so all three mean "unset".
+/** Columns gsdb should type; the rest stay text. Typed columns also convert old text cells on read. */
+export const COLUMN_TYPES: Partial<Record<Table, Record<string, 'number' | 'boolean'>>> = {
+  Items: { amountCents: 'number' },
+  Payments: { amountCents: 'number', confirmed: 'boolean' },
+}
+
+// null, undefined and "" all mean "unset" (gsdb returns null; the local driver and old sheet rows
+// may have ""). Numbers and booleans may arrive as text from cells written before columns were typed.
 const text = z.preprocess(v => (v == null ? '' : String(v)), z.string())
 const optionalText = z.preprocess(v => (v == null || v === '' ? undefined : String(v)), z.string().optional())
 const cents = z.preprocess(v => (typeof v === 'string' ? Number(v) : v), z.number().int())
@@ -75,7 +81,7 @@ export function parseRows<T>(table: Table, parser: z.ZodType<T>, rows: Record<st
   return rows.map(row => {
     const result = parser.safeParse(row)
     if (!result.success) {
-      throw new Error(`${table} row ${String(row.id ?? row._row)}: ${result.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`)
+      throw new Error(`${table} row ${String(row.id)}: ${result.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`)
     }
     return result.data
   })

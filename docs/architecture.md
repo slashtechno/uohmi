@@ -36,10 +36,10 @@ Rows come back in insertion order, which is the order things happened. Nothing s
 
 `getDriver()` picks one:
 
-- **gsdb** (`lib/db/gsdb.ts`): a self-hosted REST proxy over Google Sheets. Inserts are batched. PATCH and DELETE by field affect every matching row, which merge and cascade-delete rely on. Writes to a column the sheet lacks are refused, because gsdb would silently drop the field. Retries 429 always and 502 only on GETs.
+- **gsdb** (`lib/db/gsdb.ts`): a self-hosted REST proxy over Google Sheets ([API](https://github.com/slashtechno/gsdb/blob/main/docs/api.md)). Every app on it shares 60 Sheets reads and 60 writes a minute, so pages read their tables in one `POST /query` (`readMany`). PATCH and DELETE by filter affect every matching row, which merge and cascade-delete rely on. Inserts are upserts keyed on `id`, so retrying a 502 can't duplicate a row. A write to a column the sheet lacks fails with `unknown_columns`: run the migration.
 - **local** (`lib/db/local.ts`): JSON in `.data/db.json` and files in `.data/files/`, served by `/api/dev-storage`. Used when `GSDB_URL` is unset or `local`; refuses to run in production. Tests use it too.
 
-`bun run migrate` (`scripts/migrate.ts`) brings a gsdb sheet in line with `TABLES`. It's a dry run unless `--apply`, and only ever adds things. `--rename-tone` rewrites legacy mode values. `--drop-legacy` removes the old `Tabs.receiptFileKeys` column once every key is in Files.
+`bun run migrate` (`scripts/migrate.ts`) brings a gsdb sheet in line with `TABLES` and `COLUMN_TYPES`. It's a dry run unless `--apply`, and only adds tables and columns or sets column types. `--rename-tone` rewrites legacy mode values. `--drop-legacy` removes the old `Tabs.receiptFileKeys` column once every key is in Files.
 
 ## Uploads
 
