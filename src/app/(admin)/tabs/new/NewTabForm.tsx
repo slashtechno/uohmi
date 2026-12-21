@@ -7,9 +7,9 @@ import { appendRows, blankRow, ItemsEditor, rowsFrom, rowsToItems, type ItemRow 
 import { ModePicker } from '@/components/ModePicker'
 import { attachesFiles, readsItems, receiptUseHint, ReceiptUsePicker, type ReceiptUse } from '@/components/receipts/ReceiptUsePicker'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
+import { TabFields, type TabFieldValues } from '@/components/tabs/TabFields'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { Field, Input, Textarea } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
 import { useAction } from '@/hooks/useAction'
 import { useUploads } from '@/hooks/useUploads'
@@ -18,10 +18,7 @@ import { createTab } from '../actions'
 
 export function NewTabForm({ initialMode }: { initialMode: Mode }) {
   const [mode, setMode] = useState<Mode>(initialMode)
-  const [title, setTitle] = useState('')
-  const [recipientName, setRecipientName] = useState('')
-  const [recipientEmail, setRecipientEmail] = useState('')
-  const [notes, setNotes] = useState('')
+  const [fields, setFields] = useState<TabFieldValues>({ title: '', recipientName: '', recipientEmail: '', notes: '' })
   const [rows, setRows] = useState<ItemRow[]>([blankRow()])
   const [receiptUse, setReceiptUse] = useState<ReceiptUse>('read-attach')
   const [warnings, setWarnings] = useState<string[]>([])
@@ -32,7 +29,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
     parse: readsItems(receiptUse),
     onParsed: (parsed, upload) => {
       setRows(prev => appendRows(prev, rowsFrom(parsed.items, parsed.date)))
-      setTitle(prev => prev || parsed.title)
+      setFields(f => ({ ...f, title: f.title || parsed.title }))
       if (parsed.warnings.length) setWarnings(prev => [...prev, ...parsed.warnings.map(w => `${upload.name}: ${w}`)])
     },
   })
@@ -41,7 +38,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
     const items = rowsToItems(rows)
     if ('error' in items) return toast.error(items.error)
     await create({
-      mode, title, notes, recipientName, recipientEmail: memo ? '' : recipientEmail,
+      mode, ...fields, recipientEmail: memo ? '' : fields.recipientEmail,
       items: items.items, attachments: attachesFiles(receiptUse) ? uploads.ready : [], finalize,
     })
   }
@@ -59,24 +56,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
           <ModePicker modes={MODES} value={mode} onChange={setMode} />
           {memo && <Notice tone="accent">Memos are private: nobody is emailed and there&apos;s no pay link. You can turn one into an invoice later.</Notice>}
 
-          <Field label={memo ? 'Title' : 'Title (optional)'}>
-            {id => <Input id={id} value={title} onChange={e => setTitle(e.target.value)} placeholder={memo ? 'Lake trip, office supplies…' : 'Dinner at Joe’s Pizza'} maxLength={120} />}
-          </Field>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={memo ? 'Who’s it with? (optional)' : 'Who owes you?'}>
-              {id => <Input id={id} value={recipientName} onChange={e => setRecipientName(e.target.value)} placeholder="Name" autoComplete="off" required={!memo} />}
-            </Field>
-            {!memo && (
-              <Field label="Their email">
-                {id => <Input id={id} type="email" value={recipientEmail} onChange={e => setRecipientEmail(e.target.value)} placeholder="friend@example.com" autoComplete="off" required />}
-              </Field>
-            )}
-          </div>
-
-          <Field label="Note (optional)" hint={memo ? undefined : 'Shown to them on the invoice.'}>
-            {id => <Textarea id={id} value={notes} onChange={e => setNotes(e.target.value)} placeholder={memo ? 'Anything to remember…' : 'A gentle reminder…'} maxLength={1000} />}
-          </Field>
+          <TabFields memo={memo} values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
 
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

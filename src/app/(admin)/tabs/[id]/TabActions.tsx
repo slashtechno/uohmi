@@ -2,9 +2,10 @@
 import { useState } from 'react'
 import { Bell, GitMerge, HeartHandshake, Lock, Send, Trash2, Undo2 } from 'lucide-react'
 import { ModePicker } from '@/components/ModePicker'
+import { TabFields, type TabFieldValues } from '@/components/tabs/TabFields'
 import { Button } from '@/components/ui/Button'
 import { ConfirmAction, FormDialog } from '@/components/ui/Dialog'
-import { Field, Input, Select, Textarea } from '@/components/ui/Field'
+import { Field, Select } from '@/components/ui/Field'
 import { useAction } from '@/hooks/useAction'
 import { DEFAULT_TONE, isMemo, TONES, type Mode, type Tone } from '@/lib/branding'
 import type { TabStatus } from '@/lib/db'
@@ -103,23 +104,17 @@ export function TabActions({ tab, can, mergeTargets }: { tab: TabInfo; can: Capa
 
 function ConvertForm({ tab, onDone }: { tab: TabInfo; onDone: () => void }) {
   const [tone, setTone] = useState<Tone>(DEFAULT_TONE)
-  const [recipientName, setName] = useState(tab.recipientName ?? '')
-  const [recipientEmail, setEmail] = useState(tab.recipientEmail ?? '')
-  // A memo's title and note were private; they're shown here because sending makes them visible.
-  const [title, setTitle] = useState(tab.title ?? '')
-  const [notes, setNotes] = useState(tab.notes ?? '')
+  // A memo's title and note were private; sending shows them to the payer, so they're editable here.
+  const [fields, setFields] = useState<TabFieldValues>({ title: tab.title ?? '', recipientName: tab.recipientName ?? '', recipientEmail: tab.recipientEmail ?? '', notes: tab.notes ?? '' })
   const [convert, pending] = useAction(convertToInvoice)
   const send = async (finalize: boolean) => {
-    if ((await convert(tab.id, { tone, recipientName, recipientEmail, title, notes, finalize })).ok) onDone()
+    if ((await convert(tab.id, { tone, ...fields, finalize })).ok) onDone()
   }
   return (
     // Enter must not send an email; only the buttons do.
     <form className="space-y-4" onSubmit={e => e.preventDefault()}>
       <ModePicker modes={TONES} value={tone} onChange={setTone} />
-      <Field label="Name">{id => <Input id={id} value={recipientName} onChange={e => setName(e.target.value)} required autoFocus />}</Field>
-      <Field label="Email">{id => <Input id={id} type="email" value={recipientEmail} onChange={e => setEmail(e.target.value)} required />}</Field>
-      <Field label="Title" hint="They'll see this.">{id => <Input id={id} value={title} onChange={e => setTitle(e.target.value)} maxLength={120} />}</Field>
-      <Field label="Note (optional)" hint="They'll see this too. Edit out anything that was just for you.">{id => <Textarea id={id} value={notes} onChange={e => setNotes(e.target.value)} rows={2} maxLength={1000} />}</Field>
+      <TabFields memo={false} values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
       <div className="flex gap-2">
         <Button type="button" className="flex-1" pending={pending} onClick={() => send(false)}>Send &amp; keep open</Button>
         <Button variant="primary" className="flex-1" pending={pending} onClick={() => send(true)}>Send final total</Button>

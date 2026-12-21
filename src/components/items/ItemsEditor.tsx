@@ -52,7 +52,7 @@ export function ItemsEditor({ rows, onChange, addLabel = 'Add item' }: {
             aria-label={`Item ${i + 1} description`}
             value={row.description}
             onChange={e => update(row.id, { description: e.target.value })}
-            placeholder="What was this for?"
+            placeholder="Item"
             className="flex-1"
           />
           <div className="w-32 shrink-0">

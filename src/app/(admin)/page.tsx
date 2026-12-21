@@ -94,7 +94,7 @@ function TabCard({ summary }: { summary: TabSummary }) {
   const badge = statusBadge(tab, summary)
   const memo = isMemo(tab.mode)
   const partial = paid > 0 && balance > 0
-  const subtitle = [tab.title && tab.recipientName, plural(itemCount, 'item'), timeAgo(tab.createdAt)].filter(Boolean).join(' · ')
+  const subtitle = [memo ? 'Memo' : 'Invoice', tab.title && tab.recipientName, plural(itemCount, 'item'), timeAgo(tab.createdAt)].filter(Boolean).join(' · ')
 
   return (
     <li>
@@ -109,7 +109,7 @@ function TabCard({ summary }: { summary: TabSummary }) {
               <h3 className="truncate font-medium text-ink">{tabLabel(tab)}</h3>
               <StatusBadge {...badge} />
             </div>
-            <p className="text-sm text-ink-2">{memo && <span className="text-accent-dark">Memo · </span>}{subtitle}</p>
+            <p className="text-sm text-ink-2">{subtitle}</p>
           </div>
           <div className="text-right tabular">
             {partial ? (

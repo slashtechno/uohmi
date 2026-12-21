@@ -48,7 +48,7 @@ const createInput = z.object({
   attachments: files,
   finalize: z.boolean(),
 }).refine(t => isMemo(t.mode) || (t.recipientName && t.recipientEmail), 'Invoices need a name and an email.')
-  .refine(t => !isMemo(t.mode) || t.title || t.recipientName, 'Give the memo a title.')
+  .refine(t => !isMemo(t.mode) || t.title || t.recipientName, 'Give the memo a title or say who it’s with.')
   .refine(t => isMemo(t.mode) || t.items.length > 0, 'Add at least one item.')
 
 export const createTab = adminAction(async (input: z.input<typeof createInput>) => {
