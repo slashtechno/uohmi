@@ -21,6 +21,7 @@ const schema = z.object({
   NTFY_INCLUDE_PII: z.preprocess(blankToUndefined, z.enum(['true', 'false']).default('false')).transform(v => v === 'true'),
 
   AI_GATEWAY_API_KEY: optional,
+  RECEIPT_MODEL: optional,
   OPENAI_BASE_URL: optional,
   OPENAI_API_KEY: optional,
   OPENAI_MODEL: optional,

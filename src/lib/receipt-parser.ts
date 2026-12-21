@@ -5,65 +5,121 @@ import { env } from './env'
 import { formatMoney } from './format'
 import type { MediaType } from './files'
 
-// merchant and date aren't stored: asking for them makes the model identify the payee and the
-// purchase, which gives better titles and names for generic lines.
+// The model only transcribes what's printed, typing each line. Every rule about signs, discounts and
+// what becomes an item lives in `toItems` below, so the result doesn't depend on the model's judgment.
+const LINE_KINDS = ['item', 'discount', 'tax', 'tip', 'fee'] as const
+
 const receiptSchema = z.object({
+  // merchant and date aren't stored: asking for them makes the model identify the purchase, which
+  // gives better titles and names for generic lines.
   merchant: z.string().nullable().describe('Short, recognizable common name of the business, without store numbers or legal suffixes; null if none is shown.'),
   date: z.string().nullable().describe('Date of the purchase as YYYY-MM-DD, or null if none is shown.'),
   currency: z.string().nullable().describe('3-letter ISO 4217 currency code of the amounts, or null if unclear.'),
   title: z.string().describe('A label for this expense under 60 characters: what was bought and where, e.g. "Dinner at Joe\'s Pizza", "Groceries from Trader Joe\'s", "Uber to SFO".'),
-  totalCents: z.number().int().describe('The final amount actually charged, exactly as printed (grand total / amount paid), in cents.'),
-  items: z.array(z.object({
+  lines: z.array(z.object({
+    kind: z.enum(LINE_KINDS).describe('item: something purchased. discount: a coupon, promotion, markdown or other reduction. tax: sales tax, VAT, GST. tip: tip or gratuity. fee: service charge, delivery, bag or other fee.'),
     description: z.string(),
-    amountCents: z.number().int().describe('Line total in cents, e.g. 1250 for $12.50. Never negative.'),
+    amountCents: z.number().int().describe('The amount printed on this line in cents, as a positive number even if printed with a minus sign or in parentheses.'),
+    appliesTo: z.number().int().nullable().describe('Discounts only: the 0-based index in `lines` of the one item this discount is printed under or names. null for a discount on the whole order, and for every other kind.'),
   })),
+  totalCents: z.number().int().describe('The final amount actually charged, exactly as printed (grand total / amount paid), in cents.'),
 })
 
-// All extraction rules live here, in one place, so they can't contradict each other.
-const INSTRUCTIONS = `You extract expense line items from receipts for an expense-splitting app. The item amounts must add up to the final amount charged (totalCents).
+type Receipt = z.infer<typeof receiptSchema>
 
-- List each purchased item with its line total, including the quantity in the description if it's more than one.
-- Tax, fees and tip printed as their own lines are items too, labelled as on the receipt. If prices already include tax, don't add a tax item.
-- Don't list subtotals, totals or payment/tender rows. Amounts are never negative: fold a discount into the line it applies to.
-- Each description must be understandable on its own next to items from other receipts. If a line is generic, name it from the merchant and what was bought.
-- Keep descriptions short and in normal capitalization. Leave out SKUs, order numbers, addresses and words like "assorted" or "misc".`
+const INSTRUCTIONS = `You transcribe receipts for an expense-splitting app. Report what is printed; don't calculate or adjust anything.
 
+- One entry in \`lines\` per printed line that has an amount, in printed order, typed by \`kind\`. Include every discount, tax, tip and fee line.
+- Skip subtotals, totals, balance, change and payment/tender rows (cash, card, "amount paid").
+- If prices already include tax and tax is only noted (e.g. "incl. VAT"), don't add a tax line.
+- Item descriptions must be understandable on their own next to items from other receipts: name generic lines from the merchant and what was bought. Include the quantity if more than one. Keep them short, in normal capitalization, without SKUs, codes or words like "assorted".
+- Discount, tax, tip and fee descriptions: as printed, cleaned up (e.g. "Tax (9.5%)", "Coupon (15% off)").`
+
+export const DEFAULT_RECEIPT_MODEL = 'openai/gpt-5-nano'
+
+/** Which model reads receipts: `RECEIPT_MODEL` picks any AI Gateway model; OPENAI_BASE_URL a local one. */
 function model(): LanguageModel {
   const e = env()
   if (e.OPENAI_BASE_URL) {
     return createOpenAI({ baseURL: e.OPENAI_BASE_URL, apiKey: e.OPENAI_API_KEY ?? 'unused' })(e.OPENAI_MODEL ?? 'gemma4:e2b')
   }
   if (!e.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN) throw new UnsupportedReceiptError('Receipt parsing is not set up (no AI_GATEWAY_API_KEY).')
-  return 'openai/gpt-5-nano'
+  return e.RECEIPT_MODEL ?? DEFAULT_RECEIPT_MODEL
 }
 
 /** A failure whose message is safe to show (provider errors stay in the server log). */
 export class UnsupportedReceiptError extends Error {}
 
+export interface ParsedItem { description: string; amountCents: number }
+
 export interface ParsedReceipt {
-  items: { description: string; amountCents: number }[]
+  items: ParsedItem[]
   title: string
   warnings: string[]
 }
 
 const sum = (items: { amountCents: number }[]) => items.reduce((n, i) => n + i.amountCents, 0)
-const mismatched = (r: z.infer<typeof receiptSchema>) => r.totalCents > 0 && Math.abs(sum(r.items) - r.totalCents) > 1
+
+/**
+ * Turns transcribed lines into tab items:
+ * - signs come from the kind (discounts subtract, everything else adds), whatever the model printed;
+ * - a discount on one item is folded into that item's amount;
+ * - a discount on the whole order is spread across the items in proportion to their amounts;
+ * - tax, tip and fees stay as their own lines.
+ * The result always adds up to what the transcribed lines add up to.
+ */
+export function toItems(lines: Receipt['lines']): ParsedItem[] {
+  const out = lines.map(l => ({ kind: l.kind, description: l.description.trim(), amountCents: Math.abs(l.amountCents) }))
+  const goods = out.filter(l => l.kind === 'item')
+  let orderDiscount = 0
+  for (const [i, line] of out.entries()) {
+    if (line.kind !== 'discount') continue
+    const index = lines[i].appliesTo
+    const target = index === null ? undefined : out[index]
+    // A discount larger than its item was probably attached to the wrong line: treat it as order-wide.
+    if (target?.kind === 'item' && target.amountCents >= line.amountCents) target.amountCents -= line.amountCents
+    else orderDiscount += line.amountCents
+    line.amountCents = 0
+  }
+  const base = sum(goods)
+  if (orderDiscount > 0 && base > 0) {
+    // Largest-remainder rounding, so the shares add up to the discount exactly.
+    const exact = goods.map(g => (orderDiscount * g.amountCents) / base)
+    const shares = exact.map(Math.floor)
+    let left = orderDiscount - shares.reduce((a, b) => a + b, 0)
+    for (const i of exact.map((x, i) => i).sort((a, b) => (exact[b] - shares[b]) - (exact[a] - shares[a]))) {
+      if (left-- <= 0) break
+      shares[i]++
+    }
+    goods.forEach((g, i) => { g.amountCents -= shares[i] })
+  } else if (orderDiscount > 0) {
+    out.push({ kind: 'discount', description: 'Discount', amountCents: -orderDiscount })
+  }
+  return out
+    .filter(l => l.amountCents !== 0 && l.description)
+    .map(({ description, amountCents }) => ({ description, amountCents }))
+}
+
+const mismatched = (items: ParsedItem[], r: Receipt) => r.totalCents > 0 && Math.abs(sum(items) - r.totalCents) > 1
 
 export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Promise<ParsedReceipt> {
   const isPdf = mediaType === 'application/pdf'
   if (isPdf && env().OPENAI_BASE_URL) {
     throw new UnsupportedReceiptError("PDF receipts aren't supported with a custom OPENAI_BASE_URL model; upload an image instead.")
   }
+  const languageModel = model()
 
   const run = async (correction?: string) => {
     const { output } = await generateText({
-      model: model(),
+      model: languageModel,
       system: INSTRUCTIONS,
       output: Output.object({ schema: receiptSchema }),
+      // Transcription needs little reasoning; OpenAI's default effort made parses take minutes.
+      providerOptions: { openai: { reasoningEffort: 'low' } },
       messages: [{
         role: 'user',
         content: [
-          { type: 'text', text: `Extract the line items from this receipt.${correction ? `\n\n${correction}` : ''}` },
+          { type: 'text', text: `Transcribe this receipt.${correction ? `\n\n${correction}` : ''}` },
           isPdf ? { type: 'file', data: file, mediaType } : { type: 'image', image: file, mediaType },
         ],
       }],
@@ -71,26 +127,23 @@ export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Pro
     return output
   }
 
-  let out = await run()
-  // Self-check against the printed total; retry once with the discrepancy spelled out.
-  if (mismatched(out)) {
-    out = await run(
-      `A previous attempt returned items adding up to ${formatMoney(sum(out.items))}, but the final amount charged is ${formatMoney(out.totalCents)}. ` +
-      'Re-read the receipt and fix the items so they add up to the amount charged.',
+  let receipt = await run()
+  let items = toItems(receipt.lines)
+  // The lines should account for the printed total; if not, one was probably misread or missed.
+  if (mismatched(items, receipt)) {
+    receipt = await run(
+      `A previous transcription's lines came to ${formatMoney(sum(items))} after discounts, but the receipt's total is ${formatMoney(receipt.totalCents)}. ` +
+      'Re-read every line, including discounts, tax, tip and fees, and check each amount and kind.',
     )
+    items = toItems(receipt.lines)
   }
 
   const warnings: string[] = []
-  if (mismatched(out)) {
-    warnings.push(`Items add up to ${formatMoney(sum(out.items))} but the receipt total is ${formatMoney(out.totalCents)}. Check tax, tip or discounts.`)
+  if (mismatched(items, receipt)) {
+    warnings.push(`Items add up to ${formatMoney(sum(items))} but the receipt total is ${formatMoney(receipt.totalCents)}. Check tax, tip or discounts.`)
   }
-  const currency = out.currency?.toUpperCase()
+  const currency = receipt.currency?.toUpperCase()
   if (currency && currency !== 'USD') warnings.push(`Amounts are in ${currency}; they were imported as dollars without conversion.`)
 
-  return {
-    // Keep any stray discount line: dropping it would push the imported items past the checked total.
-    items: out.items.filter(i => i.amountCents !== 0 && i.description.trim()),
-    title: out.title.trim(),
-    warnings,
-  }
+  return { items, title: receipt.title.trim(), warnings }
 }

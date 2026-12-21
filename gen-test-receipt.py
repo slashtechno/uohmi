@@ -10,6 +10,10 @@ Usage:
   ./gen-test-receipt.py                  # default output: test-receipt.png
   ./gen-test-receipt.py -o my-receipt.png
   ./gen-test-receipt.py --tip 20         # custom tip percentage
+  ./gen-test-receipt.py --item-discount  # a "Happy hour" discount printed under the lagers
+  ./gen-test-receipt.py --coupon 10      # a 10%-off coupon on the whole order, before tax
+
+Prints the total the parser's items should add up to. To try it, attach the image on a new tab.
 """
 
 import argparse
@@ -96,13 +100,20 @@ def row(draw: ImageDraw.ImageDraw, y: int, label: str, amount: str, font, bold_a
     return y + FONT_MD + 8
 
 
-def build(tip_pct: int) -> Image.Image:
-    # ── Pass 1: measure total height ─────────────────────────────────────────
-    # We draw onto a throwaway image to calculate height, then draw for real.
-    subtotal = sum(amt for _, amt in ITEMS)
-    tax      = round(subtotal * 0.095)
+ITEM_DISCOUNT = ("  Happy hour", 4_00, "2x Craft Lager")   # printed under the item it applies to
+
+
+def amounts(tip_pct: int, item_discount: bool, coupon_pct: int) -> dict[str, int]:
+    """Every printed amount in cents. Tax is on the discounted subtotal; tip on the pre-discount one."""
+    subtotal = sum(amt for _, amt in ITEMS) - (ITEM_DISCOUNT[1] if item_discount else 0)
+    coupon   = round(subtotal * coupon_pct / 100)
+    tax      = round((subtotal - coupon) * 0.095)
     tip      = round(subtotal * tip_pct / 100)
-    total    = subtotal + tax + tip
+    return {"subtotal": subtotal, "coupon": coupon, "tax": tax, "tip": tip, "total": subtotal - coupon + tax + tip}
+
+
+def build(tip_pct: int, item_discount: bool, coupon_pct: int) -> Image.Image:
+    a = amounts(tip_pct, item_discount, coupon_pct)
 
     def fmt(cents: int) -> str:
         return f"${cents / 100:.2f}"
@@ -112,7 +123,7 @@ def build(tip_pct: int) -> Image.Image:
     time_str = now.strftime("%-I:%M %p")
 
     # Estimate height: header ~160 + rules + items + footer
-    est_h = 800
+    est_h = 1200
     img   = Image.new("RGB", (W, est_h), BG)
     draw  = ImageDraw.Draw(img)
 
@@ -140,19 +151,23 @@ def build(tip_pct: int) -> Image.Image:
 
     for label, cents in ITEMS:
         y = row(draw, y, label, fmt(cents), fn_md)
+        if item_discount and label == ITEM_DISCOUNT[2]:
+            y = row(draw, y, ITEM_DISCOUNT[0], "-" + fmt(ITEM_DISCOUNT[1]), fn_md)
 
     y = rline(draw, y)
 
-    y = row(draw, y, "Subtotal",        fmt(subtotal), fn_md)
-    y = row(draw, y, f"Tax (9.5%)",     fmt(tax),      fn_md)
-    if tip:
-        y = row(draw, y, f"Tip ({tip_pct}%)", fmt(tip), fn_md)
+    y = row(draw, y, "Subtotal",        fmt(a["subtotal"]), fn_md)
+    if a["coupon"]:
+        y = row(draw, y, f"Coupon ({coupon_pct}% off)", "-" + fmt(a["coupon"]), fn_md)
+    y = row(draw, y, f"Tax (9.5%)",     fmt(a["tax"]),      fn_md)
+    if a["tip"]:
+        y = row(draw, y, f"Tip ({tip_pct}%)", fmt(a["tip"]), fn_md)
 
     y = rline(draw, y, "═")
 
     fn_tot = load(FONT_LG)
     draw.text((PAD, y),   "TOTAL",   font=fn_tot, fill=INK)
-    draw.text((COL_R, y), fmt(total), font=fn_tot, fill=INK, anchor="ra")
+    draw.text((COL_R, y), fmt(a["total"]), font=fn_tot, fill=INK, anchor="ra")
     y += FONT_LG + 16
 
     y = rline(draw, y)
@@ -170,25 +185,16 @@ def main():
     p = argparse.ArgumentParser(description="Generate a test receipt PNG for the AI receipt parser.")
     p.add_argument("-o", "--output", default="test-receipt.png", help="Output path (default: test-receipt.png)")
     p.add_argument("--tip", type=int, default=18, help="Tip percentage (default: 18)")
+    p.add_argument("--item-discount", action="store_true", help="Print a discount under one item")
+    p.add_argument("--coupon", type=int, default=0, metavar="PCT", help="Percent-off coupon on the whole order")
     args = p.parse_args()
 
-    img = build(args.tip)
+    img = build(args.tip, args.item_discount, args.coupon)
     img.save(args.output, "PNG")
 
-    subtotal = sum(amt for _, amt in ITEMS)
-    tax      = round(subtotal * 0.095)
-    tip      = round(subtotal * args.tip / 100)
-    total    = subtotal + tax + tip
-
+    a = amounts(args.tip, args.item_discount, args.coupon)
     print(f"✓ {args.output}  ({img.width}x{img.height}px)")
-    print(f"  items:    {len(ITEMS)}")
-    print(f"  subtotal: ${subtotal/100:.2f}  tax: ${tax/100:.2f}  tip: ${tip/100:.2f}")
-    print(f"  total:    ${total/100:.2f}")
-    print()
-    print("Test with:")
-    print(f"  curl -X POST http://localhost:3000/api/receipts/parse \\")
-    print(f"    -H 'Cookie: uohmi_session=<your-session>' \\")
-    print(f"    -F receipt=@{args.output}")
+    print("  " + "  ".join(f"{k}: ${v/100:.2f}" for k, v in a.items()))
 
 
 if __name__ == "__main__":
