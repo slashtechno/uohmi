@@ -1,6 +1,8 @@
+import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import { isAdmin } from '@/lib/auth'
+import { runDueTasks } from '@/lib/housekeeping'
 import { APP } from '@/lib/branding'
 import { Button } from '@/components/ui/Button'
 import { RefreshButton } from './RefreshButton'
@@ -9,6 +11,7 @@ import { signOut } from './actions'
 // The proxy already redirects signed-out visitors; this check keeps admin pages safe without it.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   if (!(await isAdmin())) redirect('/login')
+  after(() => runDueTasks().catch(e => console.error('housekeeping failed', e)))
   return (
     <>
       {children}

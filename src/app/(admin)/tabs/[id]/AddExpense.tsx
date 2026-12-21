@@ -86,7 +86,7 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
       {canNotify && recipientName && (
         <label className="flex items-center gap-2 text-xs text-ink-2">
           <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} className="accent-[var(--accent)]" />
-          Email {recipientName} about new items
+          <span>Email {recipientName} about new items</span>
         </label>
       )}
     </div>

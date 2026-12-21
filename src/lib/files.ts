@@ -1,7 +1,7 @@
 // Storage key rules, shared by the browser and the server.
 //
 // Every file is uploaded once, straight from the browser, to `uploads/<nanoid>.<ext>`. A file is kept
-// while a Files row points at it; unreferenced uploads older than a day are swept (see sweepAbandonedUploads).
+// while a Files row points at it; unreferenced uploads older than a day are swept (by lib/housekeeping.ts).
 // `receipts/…` keys predate the Files table and are kept the same way; `staging/…` keys are leftovers
 // from the old parse flow and are always swept.
 

@@ -3,7 +3,7 @@ import { DEFAULT_TONE, isMemo, type Mode } from '../branding'
 import { UNREFERENCED_MAX_AGE_MS } from '../files'
 import { getDriver } from './driver'
 import {
-  fileRow, itemRow, parseRows, paymentRow, tabRow,
+  fileRow, housekeepingRow, itemRow, parseRows, paymentRow, tabRow,
   type Attachment, type Item, type Payment, type PaymentMethod, type Tab, type TabStatus,
 } from './schema'
 
@@ -25,7 +25,7 @@ export async function getTabByToken(token: string): Promise<Tab | null> {
   if (!token) return null
   const rows = await (await getDriver()).where('Tabs', 'token', token)
   const tab = parseRows('Tabs', tabRow, rows)[0]
-  return tab && !isMemo(tab.mode) ? tab : null
+  return tab && !isMemo(tab.mode) && !tab.deletedAt ? tab : null
 }
 
 export interface NewTab {
@@ -43,6 +43,8 @@ export async function createTab(input: NewTab): Promise<Tab> {
     status: 'OPEN',
     createdAt: now(),
     closedAt: undefined,
+    deletedAt: undefined,
+    lastRemindedAt: undefined,
     ...input,
     mode: input.mode ?? DEFAULT_TONE,
   }
@@ -68,8 +70,31 @@ export async function rotateToken(id: string): Promise<string> {
   return token
 }
 
-/** Deletes a tab with its items, payments and attachments (rows and stored files). */
-export async function deleteTab(id: string) {
+/** How long a deleted tab can be restored before it's purged. */
+export const DELETED_TAB_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Hides a tab. Its rows and files stay until it's purged, so it can be restored. */
+export async function softDeleteTab(id: string) {
+  await (await getDriver()).update('Tabs', 'id', id, { deletedAt: now() })
+}
+
+export async function restoreTab(id: string) {
+  await (await getDriver()).update('Tabs', 'id', id, { deletedAt: '' })
+}
+
+export async function markReminded(id: string) {
+  await (await getDriver()).update('Tabs', 'id', id, { lastRemindedAt: now() })
+}
+
+/** Purges tabs deleted more than DELETED_TAB_RETENTION_MS ago. */
+export async function purgeExpiredTabs() {
+  const tabs = parseRows('Tabs', tabRow, await (await getDriver()).all('Tabs'))
+  const cutoff = Date.now() - DELETED_TAB_RETENTION_MS
+  for (const tab of tabs) if (tab.deletedAt && Date.parse(tab.deletedAt) < cutoff) await purgeTab(tab.id)
+}
+
+/** Deletes a tab for good, with its items, payments and attachments (rows and stored files). */
+export async function purgeTab(id: string) {
   const driver = await getDriver()
   const attachments = await listAttachments(id)
   await Promise.all([
@@ -193,7 +218,7 @@ export async function getTabDetail(id: string): Promise<TabDetail | null> {
   const byTab = { field: 'tabId', value: id }
   const rows = await (await getDriver()).readMany({ Tabs: { field: 'id', value: id }, Items: byTab, Payments: byTab, Files: byTab })
   const tab = parseRows('Tabs', tabRow, rows.Tabs)[0]
-  if (!tab) return null
+  if (!tab || tab.deletedAt) return null
   const items = parseRows('Items', itemRow, rows.Items)
   const payments = parseRows('Payments', paymentRow, rows.Payments)
   return { tab, items, payments, attachments: parseRows('Files', fileRow, rows.Files), ...computeTotals(items, payments) }
@@ -204,10 +229,10 @@ export interface TabSummary extends Totals {
   itemCount: number
 }
 
-/** Every tab with its totals, newest first, from one read of each table. */
+/** Every tab that isn't deleted, with its totals, newest first, from one read of each table. */
 export async function listTabSummaries(): Promise<TabSummary[]> {
   const rows = await (await getDriver()).readMany({ Tabs: null, Items: null, Payments: null })
-  const tabs = parseRows('Tabs', tabRow, rows.Tabs).reverse()
+  const tabs = parseRows('Tabs', tabRow, rows.Tabs).reverse().filter(t => !t.deletedAt)
   const items = parseRows('Items', itemRow, rows.Items)
   const payments = parseRows('Payments', paymentRow, rows.Payments)
   const group = <T extends { tabId: string }>(rows: T[]) => Map.groupBy(rows, r => r.tabId)
@@ -217,4 +242,18 @@ export async function listTabSummaries(): Promise<TabSummary[]> {
     const tabItems = itemsByTab.get(tab.id) ?? []
     return { tab, itemCount: tabItems.length, ...computeTotals(tabItems, paymentsByTab.get(tab.id) ?? []) }
   })
+}
+
+// ── Housekeeping ────────────────────────────────────────────────────────────
+
+/** When each housekeeping task last started, by task name. */
+export async function lastTaskRuns(): Promise<Map<string, string>> {
+  const rows = parseRows('Housekeeping', housekeepingRow, await (await getDriver()).all('Housekeeping'))
+  return new Map(rows.map(r => [r.id, r.lastRunAt]))
+}
+
+export async function recordTaskRun(name: string, at: string, firstRun: boolean) {
+  const driver = await getDriver()
+  if (firstRun) await driver.insert('Housekeeping', [{ id: name, lastRunAt: at }])
+  else await driver.update('Housekeeping', 'id', name, { lastRunAt: at })
 }

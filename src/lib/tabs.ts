@@ -66,7 +66,7 @@ export async function createTab(input: CreateInput): Promise<{ id: string } & Ou
     await Promise.all([db.addItems(tab.id, items), db.addAttachments(tab.id, attachments)])
   } catch (e) {
     // Don't leave a half-made tab behind for a retry to duplicate.
-    await db.deleteTab(tab.id).catch(console.error)
+    await db.purgeTab(tab.id).catch(console.error)
     throw e
   }
   if (isMemo(tab.mode)) return { id: tab.id, email: 'skipped' }
@@ -118,7 +118,9 @@ export async function reopenTab(id: string) {
 
 export async function sendReminder(id: string): Promise<Outcome> {
   await load(id, 'remind')
-  return notify('reminder', id)
+  const outcome = await notify('reminder', id)
+  if (outcome.email === 'sent') await db.markReminded(id)
+  return outcome
 }
 
 export async function forgive(id: string) {
@@ -153,12 +155,22 @@ export async function mergeInto(sourceId: string, targetId: string): Promise<Out
   return notify('merged', targetId, { replacedLink })
 }
 
-export async function deleteTab(id: string): Promise<Outcome> {
+/**
+ * Hides a tab; it can be restored until it's purged (lib/housekeeping.ts). With `notifyPayer`, a live
+ * invoice's payer is told it's cancelled, which restoring can't take back.
+ */
+export async function deleteTab(id: string, notifyPayer: boolean): Promise<Outcome> {
   const detail = await load(id)
   const live = detail.tab.status === 'OPEN' || detail.tab.status === 'CLOSED'
   // Delete first, so a failed delete never tells the payer it's cancelled.
-  await db.deleteTab(id)
-  return live ? send('cancelled', detail) : { email: 'skipped' }
+  await db.softDeleteTab(id)
+  return notifyPayer && live ? send('cancelled', detail) : { email: 'skipped' }
+}
+
+export async function restoreTab(id: string) {
+  const tab = await db.getTab(id)
+  if (!tab?.deletedAt) throw new ActionError('That tab is no longer in the trash.')
+  await db.restoreTab(id)
 }
 
 // ── Payments ────────────────────────────────────────────────────────────────

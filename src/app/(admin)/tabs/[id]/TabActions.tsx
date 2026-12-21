@@ -9,14 +9,16 @@ import { useAction } from '@/hooks/useAction'
 import { DEFAULT_TONE, isMemo, TONES, type Mode, type Tone } from '@/lib/branding'
 import type { TabStatus } from '@/lib/db'
 import type { Capabilities } from '@/lib/tab-rules'
-import { closeTab, convertToInvoice, deleteTab, forgive, mergeInto, reopenTab, sendReminder } from '../actions'
+import { closeTab, convertToInvoice, deleteTab, forgive, mergeInto, reopenTab, restoreTab, sendReminder } from '../actions'
 
-type TabInfo = { id: string; mode: Mode; status: TabStatus; label: string; title?: string; notes?: string; recipientName?: string; recipientEmail?: string }
+type TabInfo = { id: string; mode: Mode; status: TabStatus; label: string; title?: string; notes?: string; recipientName?: string; recipientEmail?: string; recentReminder?: string }
 
 export function TabActions({ tab, can, mergeTargets }: { tab: TabInfo; can: Capabilities; mergeTargets: { id: string; label: string }[] }) {
   const memo = isMemo(tab.mode)
   const live = tab.status === 'OPEN' || tab.status === 'CLOSED'
   const who = tab.recipientName ?? 'they'
+  const [notifyOnDelete, setNotifyOnDelete] = useState(false)
+  const canNotifyOnDelete = !memo && live && !!tab.recipientEmail
 
   return (
     <div className="space-y-3">
@@ -49,7 +51,10 @@ export function TabActions({ tab, can, mergeTargets }: { tab: TabInfo; can: Capa
           <ConfirmAction
             trigger={<Button size="lg"><Bell />Send reminder</Button>}
             title="Send reminder"
-            description={`Email ${tab.recipientEmail} a reminder with the current balance?`}
+            // Only a warning: a second reminder can be deliberate.
+            description={tab.recentReminder
+              ? `You already sent one ${tab.recentReminder}. Email ${tab.recipientEmail} another reminder?`
+              : `Email ${tab.recipientEmail} a reminder with the current balance?`}
             confirmLabel="Send reminder"
             action={() => sendReminder(tab.id)}
           />
@@ -74,11 +79,23 @@ export function TabActions({ tab, can, mergeTargets }: { tab: TabInfo; can: Capa
         <ConfirmAction
           trigger={<Button variant="ghost" size="sm" className="text-s-confirm-text"><Trash2 />Delete</Button>}
           title={`Delete ${memo ? 'memo' : 'invoice'}`}
-          description={`Delete "${tab.label}" with its items, payments and receipts? ${!memo && live ? `${who} will be emailed that it's cancelled. ` : ''}This can't be undone.`}
+          description={notifyOnDelete && canNotifyOnDelete
+            ? `Delete "${tab.label}" and tell ${who} it's cancelled? An email can't be taken back, so this can't be undone.`
+            : `Delete "${tab.label}"?${memo ? '' : ' Its pay link stops working.'} You can undo this for 30 days.`}
           confirmLabel="Delete"
           danger
-          action={() => deleteTab(tab.id)}
-        />
+          action={() => deleteTab(tab.id, canNotifyOnDelete && notifyOnDelete)}
+          // Restoring can't unsend a cancellation email, so there's no Undo after one.
+          undo={canNotifyOnDelete && notifyOnDelete ? undefined : () => restoreTab(tab.id)}
+        >
+          {canNotifyOnDelete && (
+            <label className="flex items-center gap-2 text-sm text-ink-2">
+              <input type="checkbox" checked={notifyOnDelete} onChange={e => setNotifyOnDelete(e.target.checked)} className="accent-[var(--accent)]" />
+              {/* One text node: in a flex row, the spaces around {who} would collapse. */}
+              <span>Email {who} that it&apos;s cancelled</span>
+            </label>
+          )}
+        </ConfirmAction>
       </div>
     </div>
   )

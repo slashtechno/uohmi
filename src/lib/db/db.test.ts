@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { getDriver } from './driver'
 import * as db from '.'
 import { itemRow, paymentRow, tabRow } from './schema'
 
@@ -45,9 +46,28 @@ describe('local driver round trip', () => {
     expect(merged?.attachments).toHaveLength(1)
     expect(await db.getTab(b.id)).toBeNull()
 
-    await db.deleteTab(a.id)
-    const summaries = await db.listTabSummaries()
-    expect(summaries.find(s => s.tab.id === a.id)).toBeUndefined()
-    expect(await db.listAttachments(a.id)).toEqual([])
+  })
+
+  test('a deleted tab is hidden but restorable, and purged only after its retention', async () => {
+    const tab = await db.createTab({ mode: 'onmi', recipientName: 'Ana', recipientEmail: 'ana@example.com' })
+    await db.addAttachments(tab.id, [{ key: 'uploads/bbbbbbbbbbbbbbbb.png' }])
+    const visible = async () => (await db.listTabSummaries()).some(s => s.tab.id === tab.id)
+
+    await db.softDeleteTab(tab.id)
+    expect(await visible()).toBe(false)
+    expect(await db.getTabDetail(tab.id)).toBeNull()
+    expect(await db.getTabByToken(tab.token)).toBeNull()      // the pay link stops working
+    await db.purgeExpiredTabs()
+    expect(await db.listAttachments(tab.id)).toHaveLength(1)  // still within retention
+
+    await db.restoreTab(tab.id)
+    expect(await visible()).toBe(true)
+
+    await db.softDeleteTab(tab.id)
+    const longAgo = new Date(Date.now() - db.DELETED_TAB_RETENTION_MS - 1000).toISOString()
+    await (await getDriver()).update('Tabs', 'id', tab.id, { deletedAt: longAgo })
+    await db.purgeExpiredTabs()
+    expect(await db.getTab(tab.id)).toBeNull()
+    expect(await db.listAttachments(tab.id)).toEqual([])
   })
 })

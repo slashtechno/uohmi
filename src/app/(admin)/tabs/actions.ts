@@ -118,9 +118,16 @@ export const mergeInto = adminAction(async (sourceId: string, targetId: string) 
   return { message: withEmailNote('Tabs merged', outcome), redirectTo: `/tabs/${target}` }
 })
 
-export const deleteTab = adminAction(async (tabId: string) => {
-  const outcome = await tabs.deleteTab(id.parse(tabId))
-  return { message: withEmailNote('Deleted', outcome), redirectTo: '/' }
+export const deleteTab = adminAction(async (tabId: string, notifyPayer: boolean) => {
+  const outcome = await tabs.deleteTab(id.parse(tabId), z.boolean().parse(notifyPayer))
+  // The tab is gone from view, so "try again from the tab" wouldn't apply.
+  return { message: outcome.email === 'failed' ? "Deleted, but the cancellation email didn't send." : 'Deleted', redirectTo: '/' }
+})
+
+export const restoreTab = adminAction(async (tabId: string) => {
+  const tab = id.parse(tabId)
+  await tabs.restoreTab(tab)
+  return { message: 'Restored', redirectTo: `/tabs/${tab}` }
 })
 
 export const confirmPayment = adminAction(async (tabId: string, paymentId: string) => {

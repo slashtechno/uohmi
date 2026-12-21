@@ -13,16 +13,20 @@ const panel = 'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -transla
  * A button that asks for confirmation, then runs a server action. The dialog stays open with a
  * spinner until the action finishes, so a slow action (sending an email) can't be double-submitted.
  */
-export function ConfirmAction({ trigger, title, description, confirmLabel, danger, action }: {
+export function ConfirmAction({ trigger, title, description, confirmLabel, danger, action, undo, children }: {
   trigger: React.ReactElement
   title: string
   description: React.ReactNode
   confirmLabel: string
   danger?: boolean
   action: () => Promise<ActionResult<unknown>>
+  /** Offered as Undo in the success toast. */
+  undo?: () => Promise<ActionResult<unknown>>
+  /** Options shown under the description, e.g. a checkbox. */
+  children?: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const [run, pending] = useAction(action)
+  const [run, pending] = useAction(action, { undo })
   return (
     <AlertDialog.Root open={open} onOpenChange={o => !pending && setOpen(o)}>
       <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger>
@@ -31,6 +35,7 @@ export function ConfirmAction({ trigger, title, description, confirmLabel, dange
         <AlertDialog.Content className={panel}>
           <AlertDialog.Title className="mb-2 text-lg font-semibold text-ink">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mb-6 text-sm text-ink-2">{description}</AlertDialog.Description>
+          {children && <div className="-mt-2 mb-6">{children}</div>}
           <div className="flex justify-end gap-3">
             <AlertDialog.Cancel asChild><Button disabled={pending}>Cancel</Button></AlertDialog.Cancel>
             <Button

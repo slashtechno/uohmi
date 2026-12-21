@@ -8,7 +8,7 @@ import { NoteQuote } from '@/components/ui/Notice'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { accentStyle, isMemo } from '@/lib/branding'
 import { getTab, getTabDetail, listTabSummaries } from '@/lib/db'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatMoney, timeAgo } from '@/lib/format'
 import { payUrl } from '@/lib/notify'
 import { capabilities, statusBadge, tabLabel } from '@/lib/tab-rules'
 import { DetailsCard } from './DetailsCard'
@@ -25,6 +25,11 @@ type Props = { params: Promise<{ id: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tab = await getTab((await params).id)
   return { title: tab ? tabLabel(tab) : 'Not found' }
+}
+
+/** "3 hours ago" if a reminder went out in the last day, for the reminder dialog's warning. */
+function remindedWithinADay(at: string | undefined) {
+  return at && Date.now() - Date.parse(at) < 24 * 60 * 60 * 1000 ? timeAgo(at) : undefined
 }
 
 export default async function TabPage({ params }: Props) {
@@ -90,7 +95,7 @@ export default async function TabPage({ params }: Props) {
       {can.editDetails && <DetailsCard tab={tab} />}
 
       <TabActions
-        tab={{ id: tab.id, mode: tab.mode, status: tab.status, label: tabLabel(tab), title: tab.title, notes: tab.notes, recipientName: tab.recipientName, recipientEmail: tab.recipientEmail }}
+        tab={{ id: tab.id, mode: tab.mode, status: tab.status, label: tabLabel(tab), title: tab.title, notes: tab.notes, recipientName: tab.recipientName, recipientEmail: tab.recipientEmail, recentReminder: remindedWithinADay(tab.lastRemindedAt) }}
         can={can}
         mergeTargets={mergeTargets}
       />

@@ -17,20 +17,23 @@ src/
 
 ## Data model
 
-Four tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and blank, null and missing cells all mean "unset".
+Five tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and blank, null and missing cells all mean "unset".
 
 | Table | Columns | Notes |
 |---|---|---|
-| Tabs | id, token, recipientName, recipientEmail, status, mode, notes, createdAt, closedAt, title | `token` is the pay link; rotating it revokes the old link |
+| Tabs | id, token, recipientName, recipientEmail, status, mode, notes, createdAt, closedAt, title, deletedAt, lastRemindedAt | `token` is the pay link; rotating it revokes the old link |
 | Items | id, tabId, description, amountCents, createdAt | |
 | Payments | id, tabId, amountCents, method, confirmed, senderNote, createdAt | payer claims start unconfirmed; admin-recorded ones are confirmed |
 | Files | id, tabId, key, name, createdAt | one row per attached receipt |
+| Housekeeping | id, lastRunAt | when each background task last ran (see Housekeeping) |
 
 Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
 
 **Status** is `OPEN` → `CLOSED` → `PAID`, or `FORGIVEN` from either live state. A closed tab whose balance reaches zero becomes `PAID` automatically. An open (running) tab that's paid up stays open, because more items may come.
 
 **Mode** is `onmi` (default tone), `uohmi` (pointed tone) or `memo`. A memo is private: it has no pay link (`getTabByToken` returns nothing for it), never emails or pushes, and doesn't need a recipient. "Send as invoice" converts it. Legacy values `defraymi`/`spotmi` read as `onmi`.
+
+**Deleting** sets `deletedAt`: the tab disappears everywhere (dashboard, totals, merge targets, its pay link) but keeps its rows and files, and the toast offers Undo. Deleting a live invoice can also email the payer that it's cancelled; then there's no Undo, since the email can't be taken back. Deleted tabs are purged after 30 days.
 
 ## Storage drivers
 
@@ -49,9 +52,13 @@ Vercel caps function bodies at 4.5 MB, so file bytes never pass through a functi
 2. To read items, it sends `POST /api/receipts/parse {key}`. The server reads the file from storage and asks the model (`lib/receipt-parser.ts`). Total mismatches are retried once and otherwise returned as warnings.
 3. Attaching inserts a Files row with that same key. One upload serves both reading and attaching.
 
-An upload with no Files row after a day is deleted on the next upload. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Deleting a tab deletes its files.
+An upload with no Files row after a day is deleted by housekeeping. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Purging a deleted tab deletes its files.
 
 Admins load files through `/api/files/<key>`. Payers load them through `/api/public/tabs/<token>/files/<key>`, which only serves keys attached to that tab.
+
+## Housekeeping
+
+There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge deleted tabs, sweep abandoned uploads), each with an interval. After an admin page renders, `runDueTasks()` runs in `after()`, so it never delays the page. Each server instance reads the Housekeeping table at most hourly, and records a task's start before running it. Tasks find their own work from the data, so running one late or twice is harmless. To add one, add an entry to `TASKS`.
 
 ## Auth
 

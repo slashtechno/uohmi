@@ -4,10 +4,12 @@ import { resolveMode } from '../branding'
 // Table columns. gsdb rejects a write to a field the sheet lacks (400 unknown_columns), and
 // `bun run migrate` adds whatever is listed here but missing there, with the types below.
 export const TABLES = {
-  Tabs: ['id', 'token', 'recipientName', 'recipientEmail', 'status', 'mode', 'notes', 'createdAt', 'closedAt', 'title'],
+  Tabs: ['id', 'token', 'recipientName', 'recipientEmail', 'status', 'mode', 'notes', 'createdAt', 'closedAt', 'title', 'deletedAt', 'lastRemindedAt'],
   Items: ['id', 'tabId', 'description', 'amountCents', 'createdAt'],
   Payments: ['id', 'tabId', 'amountCents', 'method', 'confirmed', 'senderNote', 'createdAt'],
   Files: ['id', 'tabId', 'key', 'name', 'createdAt'],
+  /** One row per housekeeping task (id is its name): when it last started. See lib/housekeeping.ts. */
+  Housekeeping: ['id', 'lastRunAt'],
 } as const satisfies Record<string, readonly string[]>
 
 export type Table = keyof typeof TABLES
@@ -43,6 +45,9 @@ export const tabRow = z.object({
   notes: optionalText,
   createdAt: text,
   closedAt: optionalText,
+  /** Set when deleted; the tab is hidden, can be restored, and is purged after DELETED_TAB_RETENTION_MS. */
+  deletedAt: optionalText,
+  lastRemindedAt: optionalText,
 })
 
 export const itemRow = z.object({
@@ -69,6 +74,11 @@ export const fileRow = z.object({
   key: text,
   name: optionalText,
   createdAt: text,
+})
+
+export const housekeepingRow = z.object({
+  id: text,
+  lastRunAt: text,
 })
 
 export type Tab = z.infer<typeof tabRow>
