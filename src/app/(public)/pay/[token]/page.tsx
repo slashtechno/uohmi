@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card'
 import { Notice, NoteQuote } from '@/components/ui/Notice'
 import { accentStyle, TONE_BRANDS, type Tone } from '@/lib/branding'
 import { getTabByToken, getTabDetail, PAYMENT_METHOD_LABELS } from '@/lib/db'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatDay, formatMoney } from '@/lib/format'
 import { pushAdmin } from '@/lib/notify'
 import { Confetti } from './Confetti'
 import { PayForm } from './PayForm'
@@ -53,7 +53,10 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
         <ul className="space-y-2">
           {items.map(item => (
             <li key={item.id} className="flex justify-between gap-3 text-sm">
-              <span className="text-ink">{item.description}</span>
+              <span className="text-ink">
+                {item.description}
+                {item.date && <span className="ml-2 text-xs text-ink-3">{formatDay(item.date)}</span>}
+              </span>
               <span className="text-ink-2 tabular">{formatMoney(item.amountCents)}</span>
             </li>
           ))}

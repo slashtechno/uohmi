@@ -30,7 +30,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
   const uploads = useUploads({
     parse: readItems,
     onParsed: (parsed, upload) => {
-      setRows(prev => appendRows(prev, rowsFrom(parsed.items)))
+      setRows(prev => appendRows(prev, rowsFrom(parsed.items, parsed.date)))
       setTitle(prev => prev || parsed.title)
       if (parsed.warnings.length) setWarnings(prev => [...prev, ...parsed.warnings.map(w => `${upload.name}: ${w}`)])
     },

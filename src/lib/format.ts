@@ -38,3 +38,8 @@ export function timeAgo(iso: string, now = Date.now()): string {
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 export const formatDate = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : dateFormat.format(new Date(iso)))
+
+// A calendar day ("2026-12-20") has no time zone: formatted as UTC so it never shows as the day before.
+const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** "Dec 20" for a YYYY-MM-DD day, such as an item's receipt date. */
+export const formatDay = (day: string) => (Number.isNaN(Date.parse(day)) ? '' : dayFormat.format(new Date(day)))

@@ -24,7 +24,7 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
   const uploads = useUploads({
     parse: true,
     onParsed: (parsed, upload) => {
-      setReview(prev => appendRows(prev, rowsFrom(parsed.items)))
+      setReview(prev => appendRows(prev, rowsFrom(parsed.items, parsed.date)))
       if (parsed.warnings.length) setWarnings(prev => [...prev, ...parsed.warnings.map(w => `${upload.name}: ${w}`)])
     },
   })

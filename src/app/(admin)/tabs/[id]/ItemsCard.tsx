@@ -6,7 +6,7 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { Input, MoneyInput } from '@/components/ui/Field'
 import { useAction } from '@/hooks/useAction'
 import type { Item } from '@/lib/db'
-import { centsToInput, formatMoney, parseMoney } from '@/lib/format'
+import { centsToInput, formatDay, formatMoney, parseMoney } from '@/lib/format'
 import { deleteItem, updateItem } from '../actions'
 import { AddExpense } from './AddExpense'
 
@@ -55,7 +55,10 @@ function ItemRow({ tabId, item, canEdit }: { tabId: string; item: Item; canEdit:
   }
   return (
     <li className="group flex items-center justify-between gap-3 py-2">
-      <span className="text-ink">{item.description}</span>
+      <span className="text-ink">
+        {item.description}
+        {item.date && <span className="ml-2 text-xs text-ink-3">{formatDay(item.date)}</span>}
+      </span>
       <span className="flex items-center gap-1">
         <span className="text-ink-2 tabular">{formatMoney(item.amountCents)}</span>
         {canEdit && (

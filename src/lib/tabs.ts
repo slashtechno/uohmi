@@ -53,7 +53,7 @@ interface Recipient { recipientName: string; recipientEmail: string }
 type CreateInput = Omit<db.NewTab, 'mode'> & {
   mode: db.Tab['mode']
   items: db.NewItem[]
-  attachments: { key: string; name?: string }[]
+  attachments: db.NewAttachment[]
   /** Invoices only: send now and keep adding, or send the final total. */
   finalize: boolean
 }
@@ -217,7 +217,7 @@ function assertUploadKeys(files: { key: string }[]) {
   if (files.some(f => !UPLOAD_KEY.test(f.key))) throw new ActionError('One of the files is not a finished upload.')
 }
 
-export async function attachFiles(id: string, files: { key: string; name?: string }[]) {
+export async function attachFiles(id: string, files: db.NewAttachment[]) {
   assertUploadKeys(files)
   const { attachments } = await load(id, 'attach')
   const existing = new Set(attachments.map(a => a.key))

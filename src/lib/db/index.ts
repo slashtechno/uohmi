@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import { DEFAULT_TONE, isMemo, type Mode } from '../branding'
 import { UNREFERENCED_MAX_AGE_MS } from '../files'
+import { tabLabel } from '../tab-rules'
 import { getDriver } from './driver'
 import {
   fileRow, housekeepingRow, itemRow, parseRows, paymentRow, tabRow,
@@ -115,7 +116,7 @@ export async function mergeTab(sourceId: string, targetId: string) {
 
 // ── Items ───────────────────────────────────────────────────────────────────
 
-export interface NewItem { description: string; amountCents: number }
+export interface NewItem { description: string; amountCents: number; date?: string }
 
 export async function addItems(tabId: string, items: NewItem[]) {
   const createdAt = now()
@@ -153,9 +154,36 @@ export async function listAttachments(tabId: string): Promise<Attachment[]> {
   return parseRows('Files', fileRow, await (await getDriver()).where('Files', 'tabId', tabId))
 }
 
-export async function addAttachments(tabId: string, files: { key: string; name?: string }[]) {
+/** An attached file, with what's known about it for duplicate checks (see findDuplicateReceipt). */
+export type NewAttachment = { key: string; name?: string } & ReceiptFingerprint
+
+export async function addAttachments(tabId: string, files: NewAttachment[]) {
   const createdAt = now()
-  await (await getDriver()).insert('Files', files.map(f => ({ id: nanoid(10), tabId, key: f.key, name: f.name ?? '', createdAt })))
+  await (await getDriver()).insert('Files', files.map(f => ({
+    id: nanoid(10), tabId, key: f.key, name: f.name ?? '', createdAt,
+    sha256: f.sha256 ?? '', purchasedOn: f.purchasedOn ?? '', totalCents: f.totalCents ?? '',
+  })))
+}
+
+export interface ReceiptFingerprint { sha256?: string; purchasedOn?: string; totalCents?: number }
+
+/**
+ * A warning if a receipt seems to be on a tab already: the same file (hash), or the same purchase
+ * (date and exact total; not the merchant, whose name the model may read differently each time). One
+ * read; deleted tabs don't count.
+ */
+export async function findDuplicateReceipt(receipt: ReceiptFingerprint): Promise<string | null> {
+  const rows = await (await getDriver()).readMany({ Files: null, Tabs: null })
+  const tabs = new Map(parseRows('Tabs', tabRow, rows.Tabs).filter(t => !t.deletedAt).map(t => [t.id, t]))
+  const match = parseRows('Files', fileRow, rows.Files).find(f => tabs.has(f.tabId) && (
+    (receipt.sha256 && f.sha256 === receipt.sha256) ||
+    (receipt.purchasedOn && receipt.totalCents && f.purchasedOn === receipt.purchasedOn && f.totalCents === receipt.totalCents)
+  ))
+  if (!match) return null
+  const label = tabLabel(tabs.get(match.tabId)!)
+  return receipt.sha256 && match.sha256 === receipt.sha256
+    ? `This file is already attached to "${label}".`
+    : `This looks like a receipt already on "${label}" (same date and total).`
 }
 
 export async function removeAttachment(key: string) {

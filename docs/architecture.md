@@ -22,9 +22,9 @@ Five tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and 
 | Table | Columns | Notes |
 |---|---|---|
 | Tabs | id, token, recipientName, recipientEmail, status, mode, notes, createdAt, closedAt, title, deletedAt, lastRemindedAt | `token` is the pay link; rotating it revokes the old link |
-| Items | id, tabId, description, amountCents, createdAt | |
+| Items | id, tabId, description, amountCents, createdAt, date | `date`: the purchase day, for items read from a receipt |
 | Payments | id, tabId, amountCents, method, confirmed, senderNote, createdAt | payer claims start unconfirmed; admin-recorded ones are confirmed |
-| Files | id, tabId, key, name, createdAt | one row per attached receipt |
+| Files | id, tabId, key, name, createdAt, sha256, purchasedOn, totalCents | one row per attached receipt; the rest is for duplicate checks |
 | Housekeeping | id, lastRunAt | when each background task last ran (see Housekeeping) |
 
 Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
@@ -51,6 +51,8 @@ Vercel caps function bodies at 4.5 MB, so file bytes never pass through a functi
 1. The browser asks `POST /api/uploads` for a presigned URL to `uploads/<nanoid>.<ext>` and PUTs the file there.
 2. To read items, it sends `POST /api/receipts/parse {key}`. The server reads the file from storage and asks the model (`lib/receipt-parser.ts`). Total mismatches are retried once and otherwise returned as warnings.
 3. Attaching inserts a Files row with that same key. One upload serves both reading and attaching.
+
+**Duplicates.** The browser hashes each file (SHA-256) before uploading. A receipt that's read is checked against every attached one by hash, or by purchase date and exact total, and a match becomes a warning with its items. A file that's only attached is checked by hash when it's uploaded. Duplicates are a warning, never a refusal.
 
 An upload with no Files row after a day is deleted by housekeeping. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Purging a deleted tab deletes its files.
 

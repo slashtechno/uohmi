@@ -14,8 +14,15 @@ const item = z.object({
   description: text(200).min(1, 'Every item needs a description.'),
   // Negative items are credits or discounts; only zero is meaningless.
   amountCents: z.number().int().min(-100_000_000).max(100_000_000).refine(n => n !== 0, 'Every item needs an amount.'),
+  date: z.iso.date().optional(),
 })
-const files = z.array(z.object({ key: z.string(), name: optionalText(200) })).max(50)
+const files = z.array(z.object({
+  key: z.string(),
+  name: optionalText(200),
+  sha256: z.hash('sha256').optional(),
+  purchasedOn: z.iso.date().optional(),
+  totalCents: z.number().int().optional(),
+})).max(50)
 const recipient = {
   recipientName: text(100).min(1, 'Add who this is for.'),
   recipientEmail: z.email('That email address looks wrong.').max(200),

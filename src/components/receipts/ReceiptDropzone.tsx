@@ -36,7 +36,7 @@ export function ReceiptDropzone({ uploads, onFiles, onRemove, label, disabled }:
       {uploads.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {uploads.map(u => (
-            <li key={u.id} title={u.error ?? u.name} className={cn(
+            <li key={u.id} title={u.error ?? u.duplicate ?? u.name} className={cn(
               'flex max-w-full items-center gap-2 rounded-lg border bg-card py-1 pl-1 pr-2 text-xs',
               u.status === 'error' ? 'border-s-confirm-text/40' : 'border-border',
             )}>
@@ -62,6 +62,9 @@ function UploadStatus({ upload }: { upload: Upload }) {
     case 'uploading': return <span className="flex items-center gap-1 text-ink-3"><LoaderCircle className="size-3 animate-spin" />Uploading</span>
     case 'parsing': return <span className="flex items-center gap-1 text-ink-3"><LoaderCircle className="size-3 animate-spin" />Reading</span>
     case 'error': return <span className="flex items-center gap-1 text-s-confirm-text"><AlertCircle className="size-3" />{upload.key ? "Couldn't read" : 'Failed'}</span>
-    case 'done': return upload.parsed ? <span className="text-s-paid-text">{upload.parsed.items.length} items</span> : null
+    case 'done':
+      // Read receipts show duplicate warnings with their items; this is for files only attached.
+      if (upload.duplicate) return <span className="flex items-center gap-1 text-s-confirm-text"><AlertCircle className="size-3" />Already attached</span>
+      return upload.parsed ? <span className="text-s-paid-text">{upload.parsed.items.length} items</span> : null
   }
 }

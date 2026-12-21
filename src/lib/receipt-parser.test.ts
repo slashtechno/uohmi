@@ -14,16 +14,17 @@ mock.module('ai', () => ({
 process.env.AI_GATEWAY_API_KEY = 'test'
 const { parseReceipt, toItems } = await import('./receipt-parser')
 
-type Kind = 'item' | 'discount' | 'tax' | 'tip' | 'fee'
+type Kind = 'item' | 'refund' | 'discount' | 'tax' | 'tip' | 'fee'
 const line = (kind: Kind, description: string, amountCents: number, appliesTo: number | null = null) => ({ kind, description, amountCents, appliesTo })
 const receipt = (lines: ReturnType<typeof line>[], totalCents: number, currency = 'USD') =>
   ({ merchant: 'Cafe', date: null, currency, title: 'Lunch at Cafe', severalTransactions: false, lines, totalCents })
 const total = (items: { amountCents: number }[]) => items.reduce((s, i) => s + i.amountCents, 0)
 
 test('signs come from the kind, not from how the model wrote the amount', () => {
-  const items = toItems([line('item', 'Salad', -1450), line('tax', 'Tax', -138), line('tip', 'Tip', 261)])
+  const items = toItems([line('item', 'Salad', -1450), line('refund', 'Returned mug', 1200), line('tax', 'Tax', -138), line('tip', 'Tip', 261)])
   expect(items).toEqual([
     { description: 'Salad', amountCents: 1450 },
+    { description: 'Returned mug', amountCents: -1200 },
     { description: 'Tax', amountCents: 138 },
     { description: 'Tip', amountCents: 261 },
   ])

@@ -7,18 +7,18 @@ import type { MediaType } from './files'
 
 // The model only transcribes what's printed, typing each line. Every rule about signs, discounts and
 // what becomes an item lives in `toItems` below, so the result doesn't depend on the model's judgment.
-const LINE_KINDS = ['item', 'discount', 'tax', 'tip', 'fee'] as const
+const LINE_KINDS = ['item', 'refund', 'discount', 'tax', 'tip', 'fee'] as const
 
 const receiptSchema = z.object({
-  // merchant and date aren't stored: asking for them makes the model identify the purchase, which
-  // gives better titles and names for generic lines.
+  // Asking for the merchant and date also makes the model identify the purchase, which gives better
+  // titles and names for generic lines. The date is kept, to date items and spot duplicate receipts.
   merchant: z.string().nullable().describe('Short, recognizable common name of the business, without store numbers or legal suffixes; null if none is shown.'),
   date: z.string().nullable().describe('Date of the purchase as YYYY-MM-DD, or null if none is shown.'),
   currency: z.string().nullable().describe('3-letter ISO 4217 currency code of the amounts, or null if unclear.'),
   title: z.string().describe('A label for this expense under 60 characters: what was bought and where, e.g. "Dinner at Joe\'s Pizza", "Groceries from Trader Joe\'s", "Uber to SFO".'),
   severalTransactions: z.boolean().describe('true if the image shows several separate purchases, such as a list of bank or card transactions.'),
   lines: z.array(z.object({
-    kind: z.enum(LINE_KINDS).describe('item: something purchased. discount: a coupon, promotion, markdown or other reduction. tax: sales tax, VAT, GST. tip: tip or gratuity. fee: service charge, delivery, bag or other fee.'),
+    kind: z.enum(LINE_KINDS).describe('item: something purchased. refund: an item returned or refunded. discount: a coupon, promotion, markdown or other reduction. tax: sales tax, VAT, GST. tip: tip or gratuity. fee: service charge, delivery, bag or other fee.'),
     description: z.string(),
     amountCents: z.number().int().describe('The amount printed on this line in cents, as a positive number even if printed with a minus sign or in parentheses.'),
     appliesTo: z.number().int().nullable().describe('Discounts only: the 0-based index in `lines` of the one item this discount is printed under or names. null for a discount on the whole order, and for every other kind.'),
@@ -61,22 +61,29 @@ export interface ParsedReceipt {
   items: ParsedItem[]
   title: string
   warnings: string[]
+  /** YYYY-MM-DD */
+  date?: string
+  totalCents?: number
 }
 
 const sum = (items: { amountCents: number }[]) => items.reduce((n, i) => n + i.amountCents, 0)
 
 /**
  * Turns transcribed lines into tab items:
- * - signs come from the kind (discounts subtract, everything else adds), whatever the model printed;
+ * - signs come from the kind (discounts and refunds subtract, everything else adds), whatever the model printed;
  * - a discount on one item is folded into that item's amount;
  * - a discount on the whole order is spread across the items in proportion to their amounts;
  * - tax, tip and fees stay as their own lines.
  * The result always adds up to what the transcribed lines add up to.
  */
 export function toItems(lines: Receipt['lines']): ParsedItem[] {
-  const LABELS = { item: 'Item', discount: 'Discount', tax: 'Tax', tip: 'Tip', fee: 'Fee' } as const
+  const LABELS = { item: 'Item', refund: 'Refund', discount: 'Discount', tax: 'Tax', tip: 'Tip', fee: 'Fee' } as const
   // A line without a description keeps its amount (dropping it would change the total) under a plain label.
-  const out = lines.map(l => ({ kind: l.kind, description: l.description.trim() || LABELS[l.kind], amountCents: Math.abs(l.amountCents) }))
+  const out = lines.map(l => ({
+    kind: l.kind,
+    description: l.description.trim() || LABELS[l.kind],
+    amountCents: l.kind === 'refund' ? -Math.abs(l.amountCents) : Math.abs(l.amountCents),
+  }))
   const goods = out.filter(l => l.kind === 'item')
   let orderDiscount = 0
   for (const [i, line] of out.entries()) {
@@ -163,5 +170,11 @@ export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Pro
   const currency = receipt.currency?.toUpperCase()
   if (currency && currency !== 'USD') warnings.push(`Amounts are in ${currency}; they were imported as dollars without conversion.`)
 
-  return { items, title: receipt.title.trim(), warnings }
+  return {
+    items,
+    title: receipt.title.trim(),
+    warnings,
+    date: receipt.date && /^\d{4}-\d{2}-\d{2}$/.test(receipt.date) ? receipt.date : undefined,
+    totalCents: receipt.totalCents > 0 ? receipt.totalCents : undefined,
+  }
 }

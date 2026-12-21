@@ -5,9 +5,9 @@ import { resolveMode } from '../branding'
 // `bun run migrate` adds whatever is listed here but missing there, with the types below.
 export const TABLES = {
   Tabs: ['id', 'token', 'recipientName', 'recipientEmail', 'status', 'mode', 'notes', 'createdAt', 'closedAt', 'title', 'deletedAt', 'lastRemindedAt'],
-  Items: ['id', 'tabId', 'description', 'amountCents', 'createdAt'],
+  Items: ['id', 'tabId', 'description', 'amountCents', 'createdAt', 'date'],
   Payments: ['id', 'tabId', 'amountCents', 'method', 'confirmed', 'senderNote', 'createdAt'],
-  Files: ['id', 'tabId', 'key', 'name', 'createdAt'],
+  Files: ['id', 'tabId', 'key', 'name', 'createdAt', 'sha256', 'purchasedOn', 'totalCents'],
   /** One row per housekeeping task (id is its name): when it last started. See lib/housekeeping.ts. */
   Housekeeping: ['id', 'lastRunAt'],
 } as const satisfies Record<string, readonly string[]>
@@ -18,6 +18,7 @@ export type Table = keyof typeof TABLES
 export const COLUMN_TYPES: Partial<Record<Table, Record<string, 'number' | 'boolean'>>> = {
   Items: { amountCents: 'number' },
   Payments: { amountCents: 'number', confirmed: 'boolean' },
+  Files: { totalCents: 'number' },
 }
 
 // null, undefined and "" all mean "unset" (gsdb returns null; the local driver and old sheet rows
@@ -56,6 +57,8 @@ export const itemRow = z.object({
   description: text,
   amountCents: cents,
   createdAt: text,
+  /** YYYY-MM-DD of the purchase, when it came from a receipt. */
+  date: optionalText,
 })
 
 export const paymentRow = z.object({
@@ -74,6 +77,10 @@ export const fileRow = z.object({
   key: text,
   name: optionalText,
   createdAt: text,
+  // For spotting the same receipt twice: the file's hash, and what the parser read from it.
+  sha256: optionalText,
+  purchasedOn: optionalText,
+  totalCents: z.preprocess(v => (v == null || v === '' ? undefined : Number(v)), z.number().int().optional()),
 })
 
 export const housekeepingRow = z.object({

@@ -6,12 +6,13 @@ import { centsToInput, formatMoney, parseMoney } from '@/lib/format'
 
 // Editable item rows, used when creating a tab and when reviewing items read from receipts.
 
-export type ItemRow = { id: string; description: string; amount: string }
+/** `date` is the receipt's purchase date for imported rows; it isn't edited here. */
+export type ItemRow = { id: string; description: string; amount: string; date?: string }
 
 export const blankRow = (): ItemRow => ({ id: crypto.randomUUID(), description: '', amount: '' })
 
-export const rowsFrom = (items: { description: string; amountCents: number }[]): ItemRow[] =>
-  items.map(i => ({ id: crypto.randomUUID(), description: i.description, amount: centsToInput(i.amountCents) }))
+export const rowsFrom = (items: { description: string; amountCents: number }[], date?: string): ItemRow[] =>
+  items.map(i => ({ id: crypto.randomUUID(), description: i.description, amount: centsToInput(i.amountCents), date }))
 
 const isBlank = (r: ItemRow) => !r.description.trim() && !r.amount.trim()
 
@@ -19,14 +20,14 @@ const isBlank = (r: ItemRow) => !r.description.trim() && !r.amount.trim()
 export const appendRows = (rows: ItemRow[], added: ItemRow[]) => [...rows.filter(r => !isBlank(r)), ...added]
 
 /** Rows as items, or an error naming the first incomplete row. Blank rows are ignored. */
-export function rowsToItems(rows: ItemRow[]): { items: { description: string; amountCents: number }[] } | { error: string } {
+export function rowsToItems(rows: ItemRow[]): { items: { description: string; amountCents: number; date?: string }[] } | { error: string } {
   const items = []
   for (const [i, row] of rows.entries()) {
     if (isBlank(row)) continue
     const amountCents = parseMoney(row.amount)
     if (!row.description.trim()) return { error: `Item ${i + 1} needs a description.` }
     if (!amountCents) return { error: `Item ${i + 1} needs an amount.` }
-    items.push({ description: row.description.trim(), amountCents })
+    items.push({ description: row.description.trim(), amountCents, date: row.date })
   }
   return { items }
 }

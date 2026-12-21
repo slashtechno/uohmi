@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { AttachmentGallery, type GalleryFile } from '@/components/receipts/AttachmentGallery'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -19,8 +20,12 @@ export function ReceiptsCard({ tabId, files, canEdit }: { tabId: string; files: 
     if (busy || ready.length === 0 || attaching.current) return
     attaching.current = true
     // On failure the toast explains it; clearing avoids retrying in a loop, and the user can drop the files again.
+    // Files attach right away and leave the list, so a duplicate is reported as a toast rather than on its chip.
+    for (const u of uploads.uploads) {
+      if (u.duplicate && u.key) toast.warning(u.duplicate, { duration: 10_000, action: { label: 'Remove', onClick: () => remove(tabId, u.key!) } })
+    }
     attach(tabId, ready).then(reset).finally(() => { attaching.current = false })
-  }, [busy, ready, attach, tabId, reset])
+  }, [busy, ready, attach, remove, tabId, reset, uploads.uploads])
 
   return (
     <Card>
