@@ -1,5 +1,7 @@
 import { createOpenAI } from '@ai-sdk/openai'
 import { generateText, Output, type LanguageModel } from 'ai'
+import { allocate, dinero, toSnapshot } from 'dinero.js'
+import { USD } from 'dinero.js/currencies'
 import { z } from 'zod'
 import { env } from './env'
 import { formatMoney } from './format'
@@ -40,7 +42,7 @@ const INSTRUCTIONS = `You transcribe proof of purchase for an expense-splitting 
 
 // Picked by running gen-test-receipt.py variants through the free-tier vision models (Dec 2026):
 // as accurate as gpt-5-nano on them, with a median of 4s against 10s.
-export const DEFAULT_RECEIPT_MODEL = 'openai/gpt-5.4-nano'
+const DEFAULT_RECEIPT_MODEL = 'openai/gpt-5.4-nano'
 
 /** Which model reads receipts: `RECEIPT_MODEL` picks any AI Gateway model; OPENAI_BASE_URL a local one. */
 function model(): LanguageModel {
@@ -97,15 +99,9 @@ export function toItems(lines: Receipt['lines']): ParsedItem[] {
   }
   const base = sum(goods)
   if (orderDiscount > 0 && base > 0) {
-    // Largest-remainder rounding, so the shares add up to the discount exactly.
-    const exact = goods.map(g => (orderDiscount * g.amountCents) / base)
-    const shares = exact.map(Math.floor)
-    let left = orderDiscount - shares.reduce((a, b) => a + b, 0)
-    for (const i of exact.map((x, i) => i).sort((a, b) => (exact[b] - shares[b]) - (exact[a] - shares[a]))) {
-      if (left-- <= 0) break
-      shares[i]++
-    }
-    goods.forEach((g, i) => { g.amountCents -= shares[i] })
+    // Shares add up to the discount exactly, however the cents round.
+    const shares = allocate(dinero({ amount: orderDiscount, currency: USD }), goods.map(g => g.amountCents))
+    goods.forEach((g, i) => { g.amountCents -= toSnapshot(shares[i]).amount })
   } else if (orderDiscount > 0) {
     out.push({ kind: 'discount', description: 'Discount', amountCents: -orderDiscount })
   }
