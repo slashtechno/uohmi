@@ -8,10 +8,10 @@ export const APP = {
   themeColor: '#c4847a',
 } as const
 
-/** Tones that are sent to someone. `onmi` is the default: for when family offered to cover it. */
-export const TONES = ['onmi', 'uohmi'] as const
+/** Tones that are sent to someone. `onu` is the default: for when family offered to cover it. */
+export const TONES = ['onu', 'uohmi'] as const
 export type Tone = (typeof TONES)[number]
-export const DEFAULT_TONE: Tone = 'onmi'
+export const DEFAULT_TONE: Tone = 'onu'
 
 /** A tab's mode: one of the invoice tones, or `memo` (private tracking; never notifies anyone). */
 export type Mode = Tone | 'memo'
@@ -19,7 +19,7 @@ export const MODES: readonly Mode[] = [...TONES, 'memo']
 
 /**
  * Stored value → mode. Only the literal "memo" is a memo, so a bad cell can never silence an invoice
- * into a memo by accident. `defraymi`/`spotmi` are earlier names of `onmi` (migrate with `bun run migrate`).
+ * into a memo by accident. `defraymi`/`spotmi`/`onmi` are earlier names of `onu` (migrate with `bun run migrate`).
  */
 export function resolveMode(raw: unknown): Mode {
   if (raw === 'memo' || raw === 'uohmi') return raw
@@ -51,9 +51,9 @@ const sharedIntro = {
 }
 
 export const TONE_BRANDS: Record<Tone, ToneBrand> = {
-  onmi: {
-    name: 'onmi',
-    pickerLabel: 'onmi',
+  onu: {
+    name: 'onu',
+    pickerLabel: 'onu',
     pickerHint: 'They offered to cover it',
     payPageTagline: 'Just keeping track, nothing serious.',
     paidMessage: 'Paid, appreciate it!',
@@ -64,7 +64,7 @@ export const TONE_BRANDS: Record<Tone, ToneBrand> = {
       finalized: () => "That's the full total, nothing more coming.",
       reminder: () => "Friendly nudge: this one's still open.",
     },
-    emailFooter: 'Sent via onmi, because I might forget.',
+    emailFooter: 'Sent via onu, because I might forget.',
     accent: { base: '#7a9cc4', dark: '#5e7ea8', bg: '#eef3fb' },
   },
   uohmi: {
@@ -98,4 +98,4 @@ export function accentStyle(mode: Mode): React.CSSProperties {
 }
 
 /** Header wordmark: every tone, in its own accent. */
-export const WORDMARK: readonly Tone[] = ['uohmi', 'onmi']
+export const WORDMARK: readonly Tone[] = ['uohmi', 'onu']

@@ -17,8 +17,8 @@ afterEach(() => fetchSpy.mockRestore())
 
 // Control: proves the setup would notice a send, so the memo test below can't pass vacuously.
 test('invoices email the payer and push the admin', async () => {
-  expect(await emailPayer('reminder', detail('onmi'))).not.toBe('skipped')
-  await pushAdmin.payPageOpened(detail('onmi').tab)
+  expect(await emailPayer('reminder', detail('onu'))).not.toBe('skipped')
+  await pushAdmin.payPageOpened(detail('onu').tab)
   expect(fetchSpy).toHaveBeenCalledTimes(1)
 })
 
@@ -30,7 +30,7 @@ test('memos never email or push, even with a recipient and providers configured'
 })
 
 test('invoices without an email address are skipped', async () => {
-  const d = detail('onmi')
+  const d = detail('onu')
   d.tab.recipientEmail = undefined
   expect(await emailPayer('reminder', d)).toBe('skipped')
 })

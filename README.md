@@ -3,7 +3,7 @@ note: this is something I built for personal use with  (a lot of) AI. the code i
 # uohmi  
 A sarcastic, informal invoicing app for when your friends said they'll pay you back for something  
 
-- **Invoices** in two tones: `onmi` (they offered to cover it) or `uohmi` (you fronted it). Each payer gets a link to see the tab, view receipts and report a payment.
+- **Invoices** in two tones: `onu` (they offered to cover it) or `uohmi` (you fronted it). Each payer gets a link to see the tab, view receipts and report a payment.
 - **Memos** for tracking expenses privately. Nobody is notified, and you can send one as an invoice later.
 - **Receipts**: drop in photos or PDFs, and items are read out of them by an AI model.
 

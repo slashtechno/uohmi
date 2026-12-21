@@ -15,8 +15,8 @@ describe('row coercion', () => {
     const base = { id: 't1', token: 'x', status: 'OPEN', createdAt: '' }
     expect(tabRow.parse({ ...base, mode: 'memo' }).mode).toBe('memo')
     expect(tabRow.parse({ ...base, mode: 'uohmi' }).mode).toBe('uohmi')
-    for (const legacy of ['defraymi', 'spotmi', '', null, 'MEMO']) {
-      expect(tabRow.parse({ ...base, mode: legacy }).mode).toBe('onmi')
+    for (const legacy of ['defraymi', 'spotmi', 'onmi', '', null, 'MEMO']) {
+      expect(tabRow.parse({ ...base, mode: legacy }).mode).toBe('onu')
     }
   })
 
@@ -30,7 +30,7 @@ describe('row coercion', () => {
 
 describe('local driver round trip', () => {
   test('create, merge and delete keep items, payments and files with their tab', async () => {
-    const a = await db.createTab({ mode: 'onmi', recipientName: 'Ana', recipientEmail: 'ana@example.com' })
+    const a = await db.createTab({ mode: 'onu', recipientName: 'Ana', recipientEmail: 'ana@example.com' })
     const b = await db.createTab({ mode: 'memo', title: 'Trip' })
     await db.addItems(a.id, [{ description: 'Pizza', amountCents: 2000 }, { description: 'Tip', amountCents: 400 }])
     await db.addItems(b.id, [{ description: 'Gas', amountCents: 3000 }])
@@ -49,7 +49,7 @@ describe('local driver round trip', () => {
   })
 
   test('a deleted tab is hidden but restorable, and purged only after its retention', async () => {
-    const tab = await db.createTab({ mode: 'onmi', recipientName: 'Ana', recipientEmail: 'ana@example.com' })
+    const tab = await db.createTab({ mode: 'onu', recipientName: 'Ana', recipientEmail: 'ana@example.com' })
     await db.addAttachments(tab.id, [{ key: 'uploads/bbbbbbbbbbbbbbbb.png' }])
     const visible = async () => (await db.listTabSummaries()).some(s => s.tab.id === tab.id)
 

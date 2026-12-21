@@ -13,7 +13,7 @@ bun run migrate      # dry run: what the gsdb sheet needs to match src/lib/db/sc
 
 ## Rules
 
-- **Modes.** `Tab.mode` is `onmi` (default tone), `uohmi` (pointed tone) or `memo` (private, never notifies). All copy and accent colors come from `src/lib/branding.ts`. Don't hardcode brand strings or colors elsewhere. The one notification gate is `emailPayer`/`pushAdmin` in `src/lib/notify.ts`. Don't add sends that bypass it.
+- **Modes.** `Tab.mode` is `onu` (default tone), `uohmi` (pointed tone) or `memo` (private, never notifies). All copy and accent colors come from `src/lib/branding.ts`. Don't hardcode brand strings or colors elsewhere. The one notification gate is `emailPayer`/`pushAdmin` in `src/lib/notify.ts`. Don't add sends that bypass it.
 - **Auth is per entry point.** The proxy alone isn't enough, because a server action can be posted to any path. Wrap admin actions in `adminAction`, admin route handlers in `adminRoute` (`src/lib/action.ts`), and payer actions in `publicAction`. `src/test/auth-structure.test.ts` fails if you forget.
 - **Business rules live in `src/lib/tabs.ts`** (what's allowed is in `tab-rules.ts`). Actions in `src/app/**/actions.ts` only validate input with zod and call into it. The data layer is `src/lib/db/`.
 - **Schema changes:** edit `TABLES` (and `COLUMN_TYPES` for numbers and booleans) and the row parser in `src/lib/db/schema.ts`, then `bun run migrate`. Until then gsdb rejects writes to the new column. Read several tables through `readMany`: gsdb's read budget is shared by every app.

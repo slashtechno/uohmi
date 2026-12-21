@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import { accentStyle, TONE_BRANDS, WORDMARK } from '@/lib/branding'
 import { cn } from '@/lib/cn'
 
-/** "uohmi / onmi", each tone in its own accent. */
+/** "uohmi / onu", each tone in its own accent. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <h1 className={cn('font-serif font-bold', className)}>

@@ -3,7 +3,7 @@
 //
 //   bun run migrate                           # dry run
 //   bun run migrate --apply                   # add missing tables/columns, set column types, copy legacy receipt keys into Files
-//   bun run migrate --apply --rename-tone     # also rewrite mode "defraymi"/"spotmi" to "onmi"
+//   bun run migrate --apply --rename-tone     # also rewrite mode "defraymi"/"spotmi"/"onmi" to "onu"
 //   bun run migrate --apply --drop-legacy     # also delete Tabs.receiptFileKeys, once every key is in Files
 //
 // PUT /tables/{table} only adds columns or changes their types; it never removes anything.
@@ -13,7 +13,7 @@ import { COLUMN_TYPES, TABLES, type Table } from '../src/lib/db/schema'
 
 const args = new Set(process.argv.slice(2))
 const apply = args.has('--apply')
-const LEGACY_TONES = ['defraymi', 'spotmi']
+const LEGACY_TONES = ['defraymi', 'spotmi', 'onmi']
 
 const { GSDB_URL, GSDB_APP_ID, GSDB_API_KEY } = process.env
 if (!GSDB_URL || GSDB_URL === 'local' || !GSDB_APP_ID || !GSDB_API_KEY) {

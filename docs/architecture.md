@@ -31,7 +31,7 @@ Rows come back in insertion order, which is the order things happened. Nothing s
 
 **Status** is `OPEN` → `CLOSED` → `PAID`, or `FORGIVEN` from either live state. A closed tab whose balance reaches zero becomes `PAID` automatically. An open (running) tab that's paid up stays open, because more items may come.
 
-**Mode** is `onmi` (default tone), `uohmi` (pointed tone) or `memo`. A memo is private: it has no pay link (`getTabByToken` returns nothing for it), never emails or pushes, and doesn't need a recipient. "Send as invoice" converts it. Legacy values `defraymi`/`spotmi` read as `onmi`.
+**Mode** is `onu` (default tone), `uohmi` (pointed tone) or `memo`. A memo is private: it has no pay link (`getTabByToken` returns nothing for it), never emails or pushes, and doesn't need a recipient. "Send as invoice" converts it. Legacy values `defraymi`/`spotmi`/`onmi` read as `onu`.
 
 **Deleting** sets `deletedAt`: the tab disappears everywhere (dashboard, totals, merge targets, its pay link) but keeps its rows and files, and the toast offers Undo. Deleting a live invoice can also email the payer that it's cancelled; then there's no Undo, since the email can't be taken back. Deleted tabs are purged after 30 days.
 
