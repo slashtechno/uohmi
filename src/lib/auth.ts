@@ -39,8 +39,10 @@ export async function endSession() {
 /** Only same-site paths, so `?next=` can't send someone off-site after login. */
 export function safeNextPath(next: unknown): string {
   if (typeof next !== 'string' || !next.startsWith('/')) return '/'
-  // Parse like a browser would (it strips tabs and newlines, so "/\t/evil.com" means "//evil.com").
+  // Parse like a browser would: it strips tabs and newlines ("/\t/evil.com") and resolves dot
+  // segments ("/.//evil.com"), either of which can leave a protocol-relative "//evil.com".
   const base = 'http://same-origin.invalid'
   const url = new URL(next, base)
-  return url.origin === base ? url.pathname + url.search + url.hash : '/'
+  const path = url.pathname + url.search + url.hash
+  return url.origin === base && !/^\/[/\\]/.test(path) ? path : '/'
 }
