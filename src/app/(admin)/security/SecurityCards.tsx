@@ -13,7 +13,7 @@ import { disableTotp, enableTotp, newTotpSecret, passkeyRegistrationOptions, reg
 
 type Passkey = { id: string; name: string; createdAt: string; lastUsedAt?: string }
 
-export function PasskeysCard({ passkeys }: { passkeys: Passkey[] }) {
+export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: string }) {
   const [name, setName] = useState('')
   const [getOptions, loadingOptions] = useAction(passkeyRegistrationOptions)
   const [register, registering] = useAction(registerPasskey)
@@ -33,7 +33,7 @@ export function PasskeysCard({ passkeys }: { passkeys: Passkey[] }) {
   return (
     <Card>
       <CardHeader title="Passkeys" count={passkeys.length} />
-      <p className="mb-4 text-sm text-ink-2">Sign in with Face ID, Touch ID or a security key, without the password or a code.</p>
+      <p className="mb-4 text-sm text-ink-2">Sign in with Face ID, Touch ID or a security key, without the password or a code. Passkeys work at {host} only.</p>
       {passkeys.length > 0 && (
         <ul className="mb-4 divide-y divide-border">
           {passkeys.map(p => (

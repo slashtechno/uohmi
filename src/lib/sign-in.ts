@@ -4,6 +4,7 @@ import {
 } from '@simplewebauthn/server'
 import { isoBase64URL } from '@simplewebauthn/server/helpers'
 import { Secret, TOTP } from 'otpauth'
+import pLimit from 'p-limit'
 import QRCode from 'qrcode'
 import { ActionError } from './action'
 import { checkPassword, rememberChallenge, startSession, takeChallenge } from './auth'
@@ -12,20 +13,28 @@ import * as db from './db'
 import { appUrl } from './env'
 
 // Sign-in rules. The password, plus a code from an authenticator app once one is set up; or a passkey
-// alone, which already proves possession and presence. Failures of either count toward one limit.
+// alone, which already proves possession and presence. Wrong passwords and codes count toward a lockout.
+// Passkeys skip it: they can't be guessed, and a lockout anyone can trigger mustn't keep the owner out.
 
 const MAX_FAILURES = 10
 const FAILURE_WINDOW_MS = 15 * 60 * 1000
 const FAILURE_DELAY_MS = 500
 
 /** Passkeys are bound to this host: they work on the production domain (or localhost), not on previews. */
-function relyingParty() {
+export function relyingParty() {
   const url = new URL(appUrl())
   return { rpID: url.hostname, origin: url.origin }
 }
 
+/**
+ * Guessable checks (password, TOTP code) run one at a time per server instance, so a burst of
+ * concurrent guesses can't all read the count before any of them records a failure. Across
+ * instances a burst can still overshoot by a few; gsdb has no atomic increment.
+ */
+const oneAtATime = pLimit(1)
+
 /** The sign-in state, unless too many recent failures lock sign-in (a sliding 15-minute window). */
-async function signInState() {
+async function throttledState() {
   const { credentials, failures } = await db.getSignInState()
   const recent = failures.map(f => Date.parse(f.at)).filter(at => Date.now() - at < FAILURE_WINDOW_MS).sort((a, b) => a - b)
   if (recent.length >= MAX_FAILURES) {
@@ -67,8 +76,8 @@ async function acceptCode(totp: db.Credential & { secret: string }, code: string
 }
 
 /** Signs in with the password, and the code when an authenticator app is set up. */
-export async function signInWithPassword(password: string, code: string | undefined): Promise<'signed-in' | 'needs-code'> {
-  const { credentials, recordFailure } = await signInState()
+export const signInWithPassword = (password: string, code: string | undefined) => oneAtATime(async (): Promise<'signed-in' | 'needs-code'> => {
+  const { credentials, recordFailure } = await throttledState()
   if (!checkPassword(password)) {
     await recordFailure()
     throw new ActionError('Wrong password. Try again.')
@@ -83,21 +92,19 @@ export async function signInWithPassword(password: string, code: string | undefi
   }
   await startSession()
   return 'signed-in'
-}
+})
 
 export async function passkeySignInOptions() {
-  await signInState()
   const options = await generateAuthenticationOptions({ rpID: relyingParty().rpID, userVerification: 'preferred' })
   await rememberChallenge(options.challenge)
   return options
 }
 
 export async function signInWithPasskey(response: AuthenticationResponseJSON) {
-  const { credentials, recordFailure } = await signInState()
+  const { credentials } = await db.getSignInState()
   const passkey = credentials.find(c => c.kind === 'passkey' && c.id === response.id)
   const challenge = await takeChallenge()
   if (!passkey?.publicKey || !challenge) {
-    await recordFailure()
     throw new ActionError(passkey ? 'That took too long. Try again.' : "That passkey isn't registered here.")
   }
   const { rpID, origin } = relyingParty()
@@ -105,10 +112,7 @@ export async function signInWithPasskey(response: AuthenticationResponseJSON) {
     response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID,
     credential: { id: passkey.id, publicKey: isoBase64URL.toBuffer(passkey.publicKey), counter: passkey.counter, transports: transportsOf(passkey) },
   }).catch(() => null)
-  if (!result?.verified) {
-    await recordFailure()
-    throw new ActionError("That passkey couldn't be verified. Try again.")
-  }
+  if (!result?.verified) throw new ActionError("That passkey couldn't be verified. Try again.")
   await db.updateCredential(passkey.id, { counter: result.authenticationInfo.newCounter, lastUsedAt: new Date().toISOString() })
   await startSession()
 }
@@ -141,13 +145,17 @@ export async function enableTotp(secret: string, code: string) {
   await db.addCredential({ id: 'totp', kind: 'totp', name: 'Authenticator app', secret, counter: step })
 }
 
-/** Needs a current code, so a stolen session alone can't turn the second factor off. */
-export async function disableTotp(code: string) {
-  const totp = totpOf((await db.getSignInState()).credentials)
+/** Needs a current code, so a stolen session alone can't turn the second factor off (nor guess one: it's throttled). */
+export const disableTotp = (code: string) => oneAtATime(async () => {
+  const { credentials, recordFailure } = await throttledState()
+  const totp = totpOf(credentials)
   if (!totp) return
-  if (!(await acceptCode(totp, code))) throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
+  if (!(await acceptCode(totp, code))) {
+    await recordFailure()
+    throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
+  }
   await db.removeCredential(totp.id)
-}
+})
 
 export async function passkeyRegistrationOptions() {
   const { credentials } = await db.getSignInState()

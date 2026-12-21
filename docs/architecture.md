@@ -62,7 +62,7 @@ Admins load files through `/api/files/<key>`. Payers load them through `/api/pub
 
 ## Housekeeping
 
-There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge deleted tabs, sweep abandoned uploads), each with an interval. The proxy calls `runDueTasks()` on every request, signed in or not, in `waitUntil`, so it runs after the response and never delays it (and never at build time, as a layout's `after()` would). Each server instance reads the Housekeeping table at most hourly, and records a task's start before running it. Tasks find their own work from the data, so running one late or twice is harmless. To add one, add an entry to `TASKS`.
+There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge deleted tabs, sweep abandoned uploads, clear old sign-in failures), each with an interval. The proxy calls `runDueTasks()` on every request, signed in or not, in `waitUntil`, so it runs after the response and never delays it (and never at build time, as a layout's `after()` would). Each server instance reads the Housekeeping table at most hourly, and records a task's start before running it. Tasks find their own work from the data, so running one late or twice is harmless. To add one, add an entry to `TASKS`.
 
 ## Auth
 
@@ -70,7 +70,9 @@ Sign-in rules are in `lib/sign-in.ts`:
 
 - **Password** (`ADMIN_PASSWORD`), plus a 6-digit code once an authenticator app is set up (TOTP, `otpauth`).
 - **Passkey** alone (`@simplewebauthn`). It already proves you have the device and are present. Passkeys are bound to the production host (or localhost), so they don't work on preview deployments.
-- Ten failures of either in 15 minutes lock sign-in, with half a second's delay after each. Each failure is a row appended to Throttles, so every server instance sees it and concurrent attempts can't lose a count. Housekeeping clears them after a day.
+- Ten wrong passwords or codes in 15 minutes lock password sign-in, with half a second's delay after each. Each failure is a row appended to Throttles, so every server instance sees it, and each instance checks guesses one at a time. Across instances a concurrent burst can overshoot by a few (gsdb has no atomic increment). Housekeeping clears the rows after a day.
+- Passkeys skip the lockout: they can't be guessed, and a lockout anyone can trigger shouldn't keep the owner out.
+- Every password attempt costs a gsdb read, and a failure a write, from the budget all apps share. A bot hammering `/login` spends that budget; the Vercel firewall is the place to rate-limit by IP if that ever happens.
 - A TOTP code works once: the credential's `counter` holds the last accepted time step.
 
 Both are managed on `/security`. Each factor is a row in Credentials, so deleting a row in the sheet removes it if you're locked out. Turning TOTP off needs a current code, so a stolen session alone can't.

@@ -40,7 +40,7 @@ test('ten failures lock sign-in, even with the right password, and concurrent on
   expect(attempts.every(a => a.status === 'rejected' && String(a.reason).includes('Wrong password'))).toBe(true)
   await expect(signIn.signInWithPassword(process.env.ADMIN_PASSWORD!, undefined)).rejects.toThrow('Too many failed attempts')
   expect(jar.has(SESSION_COOKIE)).toBe(false)
-})
+}, 15_000)  // guesses run one at a time, half a second apart
 
 test('with an authenticator app on, the password alone only asks for the code', async () => {
   const secret = new Secret({ size: 20 }).base32
