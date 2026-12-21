@@ -103,6 +103,9 @@ export const pushAdmin = {
   paymentClaimed: (tab: PushTab, amount: number, method: string) =>
     isMemo(tab.mode) ? undefined : push({
       title: 'Payment claimed', priority: 'high', tags: ['moneybag'], click: adminUrl(tab),
-      message: `${who(tab)} says they paid ${formatMoney(amount)} via ${method.toLowerCase()}. Confirm it?`,
+      // ntfy.sh topics are public to anyone who knows the name, so the amount is only included with NTFY_INCLUDE_PII.
+      message: env().NTFY_INCLUDE_PII
+        ? `${who(tab)} says they paid ${formatMoney(amount)} via ${method}. Confirm it?`
+        : `They say they paid via ${method}. Confirm it?`,
     }),
 }
