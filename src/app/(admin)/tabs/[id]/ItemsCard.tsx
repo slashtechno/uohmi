@@ -47,7 +47,7 @@ function ItemRow({ tabId, item, canEdit }: { tabId: string; item: Item; canEdit:
     return (
       <li className="flex items-center gap-2 py-2">
         <Input aria-label="Description" value={description} onChange={e => setDescription(e.target.value)} className="flex-1" autoFocus onKeyDown={e => e.key === 'Enter' && submit()} />
-        <div className="w-28 shrink-0"><MoneyInput aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} /></div>
+        <div className="w-32 shrink-0"><MoneyInput aria-label="Amount" value={amount} onValueChange={setAmount} allowNegative onKeyDown={e => e.key === 'Enter' && submit()} /></div>
         <Button variant="ghost" size="icon" aria-label="Save" pending={saving} onClick={submit}>{!saving && <Check />}</Button>
         <Button variant="ghost" size="icon" aria-label="Cancel" onClick={() => setEditing(false)}><X /></Button>
       </li>

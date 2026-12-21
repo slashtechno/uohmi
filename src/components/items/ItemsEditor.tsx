@@ -55,8 +55,8 @@ export function ItemsEditor({ rows, onChange, addLabel = 'Add item' }: {
             placeholder="What was this for?"
             className="flex-1"
           />
-          <div className="w-28 shrink-0">
-            <MoneyInput aria-label={`Item ${i + 1} amount`} value={row.amount} onChange={e => update(row.id, { amount: e.target.value })} />
+          <div className="w-32 shrink-0">
+            <MoneyInput aria-label={`Item ${i + 1} amount`} value={row.amount} onValueChange={amount => update(row.id, { amount })} allowNegative />
           </div>
           <Button
             variant="ghost"

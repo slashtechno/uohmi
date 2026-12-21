@@ -75,7 +75,7 @@ function RecordPaymentForm({ tabId, balance, onDone }: { tabId: string; balance:
       }}
     >
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Amount">{id => <MoneyInput id={id} value={amount} onChange={e => setAmount(e.target.value)} autoFocus />}</Field>
+        <Field label="Amount">{id => <MoneyInput id={id} value={amount} onValueChange={setAmount} autoFocus />}</Field>
         <Field label="Method">
           {id => (
             <Select id={id} value={method} onChange={e => setMethod(e.target.value as PaymentMethod)}>

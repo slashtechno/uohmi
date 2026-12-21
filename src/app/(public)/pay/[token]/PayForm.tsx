@@ -63,7 +63,7 @@ export function PayForm({ token, balance }: { token: string; balance: number }) 
         {method && (
           <div className="animate-fade-in space-y-4">
             {method === 'CASH' && <Notice tone="info">Classic. Untraceable. We like it.</Notice>}
-            <Field label="Amount">{id => <MoneyInput id={id} value={amount} onChange={e => setAmount(e.target.value)} />}</Field>
+            <Field label="Amount">{id => <MoneyInput id={id} value={amount} onValueChange={setAmount} />}</Field>
             <Field label="Note (optional)">{id => <Input id={id} value={note} onChange={e => setNote(e.target.value)} placeholder="A brief, apologetic note…" maxLength={500} />}</Field>
           </div>
         )}

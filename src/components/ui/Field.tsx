@@ -7,12 +7,40 @@ export function Input({ className, ...props }: React.ComponentProps<'input'>) {
   return <input className={cn(control, 'h-10', className)} {...props} />
 }
 
+type MoneyInputProps = Omit<React.ComponentProps<'input'>, 'type' | 'value' | 'onChange'> & {
+  value: string
+  onValueChange: (value: string) => void
+  /** Adds a ± button: phone decimal keypads have no minus key, and credits are negative. */
+  allowNegative?: boolean
+}
+
 /** A text input for dollar amounts: a decimal keypad on phones, parsed with parseMoney. */
-export function MoneyInput({ className, ...props }: Omit<React.ComponentProps<'input'>, 'type'>) {
+export function MoneyInput({ className, value, onValueChange, allowNegative, ...props }: MoneyInputProps) {
+  const negative = value.trim().startsWith('-')
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-3">$</span>
-      <input type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" className={cn(control, 'h-10 pl-6 text-right tabular', className)} {...props} />
+      {allowNegative && (
+        <button
+          type="button"
+          onClick={() => onValueChange(negative ? value.trim().slice(1) : `-${value.trim()}`)}
+          aria-label={negative ? 'Make it a charge' : 'Make it a credit'}
+          aria-pressed={negative}
+          className={cn('absolute inset-y-1 left-1 w-6 rounded text-sm hover:bg-card-hover', negative ? 'font-bold text-accent' : 'text-ink-3')}
+        >
+          ±
+        </button>
+      )}
+      <span className={cn('pointer-events-none absolute inset-y-0 flex items-center text-ink-3', allowNegative ? 'left-8' : 'left-3')}>$</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="0.00"
+        value={value}
+        onChange={e => onValueChange(e.target.value)}
+        className={cn(control, 'h-10 text-right tabular', allowNegative ? 'pl-11' : 'pl-6', className)}
+        {...props}
+      />
     </div>
   )
 }
