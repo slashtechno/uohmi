@@ -4,11 +4,11 @@ import { UNREFERENCED_MAX_AGE_MS } from '../files'
 import { tabLabel } from '../tab-rules'
 import { getDriver } from './driver'
 import {
-  fileRow, housekeepingRow, itemRow, parseRows, paymentRow, tabRow,
-  type Attachment, type Item, type Payment, type PaymentMethod, type Tab, type TabStatus,
+  credentialRow, fileRow, housekeepingRow, itemRow, parseRows, paymentRow, tabRow, throttleRow,
+  type Attachment, type Credential, type Item, type Payment, type PaymentMethod, type Tab, type TabStatus, type Throttle,
 } from './schema'
 
-export type { Attachment, Item, Payment, PaymentMethod, Tab, TabStatus } from './schema'
+export type { Attachment, Credential, Item, Payment, PaymentMethod, Tab, TabStatus } from './schema'
 export { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from './schema'
 
 // Rows come back in insertion order (both drivers append), which is the order things happened.
@@ -284,4 +284,33 @@ export async function recordTaskRun(name: string, at: string, firstRun: boolean)
   const driver = await getDriver()
   if (firstRun) await driver.insert('Housekeeping', [{ id: name, lastRunAt: at }])
   else await driver.update('Housekeeping', 'id', name, { lastRunAt: at })
+}
+
+// ── Sign-in ─────────────────────────────────────────────────────────────────
+
+/** Everything a sign-in attempt needs, in one read: the factors and the login throttle. */
+export async function getSignInState(): Promise<{ credentials: Credential[]; loginThrottle: Throttle | null }> {
+  const rows = await (await getDriver()).readMany({ Credentials: null, Throttles: { field: 'id', value: 'login' } })
+  return {
+    credentials: parseRows('Credentials', credentialRow, rows.Credentials),
+    loginThrottle: parseRows('Throttles', throttleRow, rows.Throttles)[0] ?? null,
+  }
+}
+
+export async function setLoginThrottle(next: { count: number; since: string }, exists: boolean) {
+  const driver = await getDriver()
+  if (exists) await driver.update('Throttles', 'id', 'login', next)
+  else await driver.insert('Throttles', [{ id: 'login', ...next }])
+}
+
+export async function addCredential(credential: Omit<Credential, 'createdAt' | 'lastUsedAt'>) {
+  await (await getDriver()).insert('Credentials', [{ ...credential, createdAt: now(), lastUsedAt: '' }])
+}
+
+export async function updateCredential(id: string, patch: Partial<Pick<Credential, 'counter' | 'lastUsedAt'>>) {
+  await (await getDriver()).update('Credentials', 'id', id, patch)
+}
+
+export async function removeCredential(id: string) {
+  await (await getDriver()).remove('Credentials', 'id', id)
 }

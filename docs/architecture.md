@@ -17,7 +17,7 @@ src/
 
 ## Data model
 
-Five tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and blank, null and missing cells all mean "unset".
+Seven tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and blank, null and missing cells all mean "unset".
 
 | Table | Columns | Notes |
 |---|---|---|
@@ -26,6 +26,8 @@ Five tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and 
 | Payments | id, tabId, amountCents, method, confirmed, senderNote, createdAt | payer claims start unconfirmed; admin-recorded ones are confirmed |
 | Files | id, tabId, key, name, createdAt, sha256, purchasedOn, totalCents | one row per attached receipt; the rest is for duplicate checks |
 | Housekeeping | id, lastRunAt | when each background task last ran (see Housekeeping) |
+| Credentials | id, kind, name, secret, publicKey, counter, transports, createdAt, lastUsedAt | sign-in factors (see Auth) |
+| Throttles | id, count, since | `login`: failed sign-ins in the current 15-minute window |
 
 Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
 
@@ -64,7 +66,15 @@ There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge delete
 
 ## Auth
 
-`ADMIN_PASSWORD` logs in. The session cookie is an HMAC of `SESSION_SECRET`, compared in constant time, so rotating the secret signs everyone out. `src/proxy.ts` redirects signed-out requests to `/login`, except `/login`, `/pay/*` and `/api/public/*`. Because server actions can be posted to any URL, each admin action and route also checks the session itself (`adminAction`/`adminRoute` in `lib/action.ts`).
+Sign-in rules are in `lib/sign-in.ts`:
+
+- **Password** (`ADMIN_PASSWORD`), plus a 6-digit code once an authenticator app is set up (TOTP, `otpauth`).
+- **Passkey** alone (`@simplewebauthn`). It already proves you have the device and are present. Passkeys are bound to the production host (or localhost), so they don't work on preview deployments.
+- Ten failures of either in 15 minutes lock sign-in until the window ends. The count lives in the Throttles table, so every server instance sees it.
+
+Both are managed on `/security`. Each factor is a row in Credentials, so deleting a row in the sheet removes it if you're locked out. Turning TOTP off needs a current code, so a stolen session alone can't.
+
+The session cookie is `session.<sign-in time>` signed with `SESSION_SECRET`, valid for 30 days. It's checked without a database read. Rotating the secret signs everyone out. A passkey ceremony's challenge rides in a second signed cookie for five minutes. `src/proxy.ts` redirects signed-out requests to `/login`, except `/login`, `/pay/*` and `/api/public/*`. Because server actions can be posted to any URL, each admin action and route also checks the session itself (`adminAction`/`adminRoute` in `lib/action.ts`).
 
 ## Notifications
 

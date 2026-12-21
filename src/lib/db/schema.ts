@@ -10,6 +10,10 @@ export const TABLES = {
   Files: ['id', 'tabId', 'key', 'name', 'createdAt', 'sha256', 'purchasedOn', 'totalCents'],
   /** One row per housekeeping task (id is its name): when it last started. See lib/housekeeping.ts. */
   Housekeeping: ['id', 'lastRunAt'],
+  /** Sign-in factors: one row per passkey (id = its credential ID), and a row "totp" for the authenticator app. */
+  Credentials: ['id', 'kind', 'name', 'secret', 'publicKey', 'counter', 'transports', 'createdAt', 'lastUsedAt'],
+  /** Rate limits that every server instance must see (id "login": failed sign-ins in the current window). */
+  Throttles: ['id', 'count', 'since'],
 } as const satisfies Record<string, readonly string[]>
 
 export type Table = keyof typeof TABLES
@@ -19,6 +23,8 @@ export const COLUMN_TYPES: Partial<Record<Table, Record<string, 'number' | 'bool
   Items: { amountCents: 'number' },
   Payments: { amountCents: 'number', confirmed: 'boolean' },
   Files: { totalCents: 'number' },
+  Credentials: { counter: 'number' },
+  Throttles: { count: 'number' },
 }
 
 // null, undefined and "" all mean "unset" (gsdb returns null; the local driver and old sheet rows
@@ -88,10 +94,34 @@ export const housekeepingRow = z.object({
   lastRunAt: text,
 })
 
+const count = z.preprocess(v => (v == null || v === '' ? 0 : Number(v)), z.number().int())
+
+export const credentialRow = z.object({
+  id: text,
+  kind: z.enum(['passkey', 'totp']),
+  name: optionalText,
+  /** TOTP only: the base32 secret. */
+  secret: optionalText,
+  /** Passkeys only: the public key (base64url), signature counter and transports (comma-separated). */
+  publicKey: optionalText,
+  counter: count,
+  transports: optionalText,
+  createdAt: text,
+  lastUsedAt: optionalText,
+})
+
+export const throttleRow = z.object({
+  id: text,
+  count,
+  since: text,
+})
+
 export type Tab = z.infer<typeof tabRow>
 export type Item = z.infer<typeof itemRow>
 export type Payment = z.infer<typeof paymentRow>
 export type Attachment = z.infer<typeof fileRow>
+export type Credential = z.infer<typeof credentialRow>
+export type Throttle = z.infer<typeof throttleRow>
 
 /** Parses rows, naming the table and row id in the error so a bad cell is easy to find in the sheet. */
 export function parseRows<T>(table: Table, parser: z.ZodType<T>, rows: Record<string, unknown>[]): T[] {

@@ -5,7 +5,8 @@ A sarcastic, informal invoicing app for when your friends said they'll pay you b
 
 - **Invoices** in two tones: `onu` (they offered to cover it) or `uohmi` (you fronted it). Each payer gets a link to see the tab, view receipts and report a payment.
 - **Memos** for tracking expenses privately. Nobody is notified, and you can send one as an invoice later.
-- **Receipts**: drop in photos or PDFs, and items are read out of them by an AI model.
+- **Receipts**: drop in photos or PDFs, and items are read out of them by an AI model. Receipts already on a tab are flagged.
+- **Sign-in** with a password plus an authenticator app, or a passkey.
 
 ## Running it
 

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { LogOut } from 'lucide-react'
+import Link from 'next/link'
+import { LogOut, ShieldCheck } from 'lucide-react'
 import { isAdmin } from '@/lib/auth'
 import { APP } from '@/lib/branding'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <p className="text-ink-2">made with <span className="text-accent">♥</span> and necessity</p>
           <div className="flex items-center gap-1">
             <Button asChild variant="ghost" size="sm"><a href={APP.repoUrl} target="_blank" rel="noopener noreferrer">GitHub</a></Button>
+            <Button asChild variant="ghost" size="sm"><Link href="/security"><ShieldCheck />Security</Link></Button>
             <RefreshButton />
             <form action={signOut}><Button type="submit" variant="ghost" size="sm"><LogOut />Sign out</Button></form>
           </div>
