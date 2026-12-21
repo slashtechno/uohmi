@@ -1,6 +1,6 @@
 # uohmi
 
-Personal tab tracker: send itemized tabs to people who owe you money, track payments, or keep private memos. Single admin. How it fits together: [docs/architecture.md](docs/architecture.md).
+Personal tab tracker: send itemized tabs to people who owe you money, track payments, or keep private memos. Single admin. How it fits together: [docs/architecture.md](docs/architecture.md). Ideas for soon: [ROADMAP.md](ROADMAP.md) (keep it short; read its header).
 
 ## Commands
 
