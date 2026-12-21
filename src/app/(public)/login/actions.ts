@@ -15,7 +15,7 @@ export const signInWithPassword = publicAction(async (input: z.input<typeof pass
   return result === 'needs-code' ? { data: 'needs-code' as const } : { redirectTo: safeNextPath(next) }
 })
 
-export const passkeySignInOptions = publicAction(async () => ({ data: await signIn.passkeySignInOptions() }))
+export const passkeySignInOptions = publicAction(async () => ({ data: await signIn.passkeyOptions() }))
 
 export const signInWithPasskey = publicAction(async (response: AuthenticationResponseJSON, next?: string) => {
   // The library validates the response's shape and signature.

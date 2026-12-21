@@ -7,7 +7,7 @@ import { Secret, TOTP } from 'otpauth'
 import pLimit from 'p-limit'
 import QRCode from 'qrcode'
 import { ActionError } from './action'
-import { checkPassword, rememberChallenge, startSession, takeChallenge } from './auth'
+import { checkPassword, isOwnChallenge, newChallenge, startSession } from './auth'
 import { APP } from './branding'
 import * as db from './db'
 import { appUrl } from './env'
@@ -94,26 +94,31 @@ export const signInWithPassword = (password: string, code: string | undefined) =
   return 'signed-in'
 })
 
-export async function passkeySignInOptions() {
-  const options = await generateAuthenticationOptions({ rpID: relyingParty().rpID, userVerification: 'preferred' })
-  await rememberChallenge(options.challenge)
-  return options
+/** For signing in, and for confirming a sensitive change while signed in. Needs no database read. */
+export function passkeyOptions() {
+  // A passkey alone signs in, so the device must check it's you (Face ID, PIN), not just that it's present.
+  return generateAuthenticationOptions({ rpID: relyingParty().rpID, userVerification: 'required', challenge: newChallenge('sign-in') })
+}
+
+/** Throws unless `response` is a registered passkey answering one of our recent challenges. */
+async function verifyPasskey(response: AuthenticationResponseJSON) {
+  const { credentials } = await db.getSignInState()
+  const passkey = credentials.find(c => c.kind === 'passkey' && c.id === response.id)
+  if (!passkey?.publicKey) throw new ActionError("That passkey isn't registered here. Remove it from your password manager.")
+  const { rpID, origin } = relyingParty()
+  const result = await verifyAuthenticationResponse({
+    response, expectedChallenge: c => isOwnChallenge('sign-in', c), expectedOrigin: origin, expectedRPID: rpID,
+    credential: { id: passkey.id, publicKey: isoBase64URL.toBuffer(passkey.publicKey), counter: passkey.counter, transports: transportsOf(passkey) },
+  }).catch((error: Error) => {
+    console.warn('Passkey not verified:', error.message)
+    return null
+  })
+  if (!result?.verified) throw new ActionError("That passkey couldn't be verified. Try again.")
+  await db.updateCredential(passkey.id, { counter: result.authenticationInfo.newCounter, lastUsedAt: new Date().toISOString() })
 }
 
 export async function signInWithPasskey(response: AuthenticationResponseJSON) {
-  const { credentials } = await db.getSignInState()
-  const passkey = credentials.find(c => c.kind === 'passkey' && c.id === response.id)
-  const challenge = await takeChallenge()
-  if (!passkey?.publicKey || !challenge) {
-    throw new ActionError(passkey ? 'That took too long. Try again.' : "That passkey isn't registered here.")
-  }
-  const { rpID, origin } = relyingParty()
-  const result = await verifyAuthenticationResponse({
-    response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID,
-    credential: { id: passkey.id, publicKey: isoBase64URL.toBuffer(passkey.publicKey), counter: passkey.counter, transports: transportsOf(passkey) },
-  }).catch(() => null)
-  if (!result?.verified) throw new ActionError("That passkey couldn't be verified. Try again.")
-  await db.updateCredential(passkey.id, { counter: result.authenticationInfo.newCounter, lastUsedAt: new Date().toISOString() })
+  await verifyPasskey(response)
   await startSession()
 }
 
@@ -145,12 +150,16 @@ export async function enableTotp(secret: string, code: string) {
   await db.addCredential({ id: 'totp', kind: 'totp', name: 'Authenticator app', secret, counter: step })
 }
 
-/** Needs a current code, so a stolen session alone can't turn the second factor off (nor guess one: it's throttled). */
-export const disableTotp = (code: string) => oneAtATime(async () => {
+/**
+ * Needs a current code or a passkey, so a stolen session alone can't turn the second factor off
+ * (nor guess a code: it's throttled). The passkey is the way out when the authenticator app is lost.
+ */
+export const disableTotp = (proof: { code: string } | { passkey: AuthenticationResponseJSON }) => oneAtATime(async () => {
   const { credentials, recordFailure } = await throttledState()
   const totp = totpOf(credentials)
   if (!totp) return
-  if (!(await acceptCode(totp, code))) {
+  if ('passkey' in proof) await verifyPasskey(proof.passkey)
+  else if (!(await acceptCode(totp, proof.code))) {
     await recordFailure()
     throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
   }
@@ -159,24 +168,26 @@ export const disableTotp = (code: string) => oneAtATime(async () => {
 
 export async function passkeyRegistrationOptions() {
   const { credentials } = await db.getSignInState()
-  const options = await generateRegistrationOptions({
+  return generateRegistrationOptions({
     rpName: APP.name,
     rpID: relyingParty().rpID,
     userName: 'admin',
     attestationType: 'none',
     // Discoverable, so signing in needs no username first.
-    authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     excludeCredentials: credentials.filter(c => c.kind === 'passkey').map(c => ({ id: c.id, transports: transportsOf(c) })),
+    challenge: newChallenge('register'),
   })
-  await rememberChallenge(options.challenge)
-  return options
 }
 
 export async function registerPasskey(response: RegistrationResponseJSON, name: string) {
-  const challenge = await takeChallenge()
-  if (!challenge) throw new ActionError('That took too long. Try again.')
   const { rpID, origin } = relyingParty()
-  const result = await verifyRegistrationResponse({ response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID }).catch(() => null)
+  const result = await verifyRegistrationResponse({
+    response, expectedChallenge: c => isOwnChallenge('register', c), expectedOrigin: origin, expectedRPID: rpID,
+  }).catch((error: Error) => {
+    console.warn('Passkey not registered:', error.message)
+    return null
+  })
   if (!result?.verified) throw new ActionError("That passkey couldn't be verified. Try again.")
   const { credential } = result.registrationInfo
   await db.addCredential({

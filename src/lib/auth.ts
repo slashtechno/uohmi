@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { env } from './env'
 
@@ -54,22 +54,19 @@ export async function endSession() {
   (await cookies()).delete(SESSION_COOKIE)
 }
 
-// A passkey ceremony's challenge, kept between issuing options and verifying the response.
-const CHALLENGE_COOKIE = 'uohmi_webauthn'
-const CHALLENGE_MAX_AGE_S = 5 * 60
+// Passkey challenges are stateless: a sealed purpose, time and nonce. The server recognizes its own
+// without storing them, so the browser can fetch one before the click (a prompt must start right
+// on the click) and several can be outstanding at once.
+const CHALLENGE_MAX_AGE_MS = 5 * 60 * 1000
 
-export async function rememberChallenge(challenge: string) {
-  (await cookies()).set(CHALLENGE_COOKIE, seal(`${Date.now()}.${challenge}`), cookieOptions(CHALLENGE_MAX_AGE_S))
-}
+export type ChallengePurpose = 'sign-in' | 'register'
 
-/** The challenge issued in the last few minutes, used once. */
-export async function takeChallenge(): Promise<string | null> {
-  const jar = await cookies()
-  const payload = unseal(jar.get(CHALLENGE_COOKIE)?.value)
-  jar.delete(CHALLENGE_COOKIE)
-  const dot = payload?.indexOf('.') ?? -1
-  if (!payload || dot < 0 || Date.now() - Number(payload.slice(0, dot)) > CHALLENGE_MAX_AGE_S * 1000) return null
-  return payload.slice(dot + 1)
+export const newChallenge = (purpose: ChallengePurpose) => seal(`${purpose}.${Date.now()}.${randomBytes(16).toString('base64url')}`)
+
+/** Whether `challenge` (base64url, as the browser returns it) is one of ours, for this purpose, and recent. */
+export function isOwnChallenge(purpose: ChallengePurpose, challenge: string): boolean {
+  const [kind, issuedAt] = unseal(Buffer.from(challenge, 'base64url').toString('utf8'))?.split('.') ?? []
+  return kind === purpose && Date.now() - Number(issuedAt) < CHALLENGE_MAX_AGE_MS
 }
 
 /** Only same-site paths, so `?next=` can't send someone off-site after login. */

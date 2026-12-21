@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Field, Input } from '@/components/ui/Field'
 import { useAction } from '@/hooks/useAction'
+import { usePrefetched } from '@/hooks/usePrefetched'
 import { APP } from '@/lib/branding'
+import { passkeyError } from '@/lib/passkey-errors'
 import { passkeySignInOptions, signInWithPasskey, signInWithPassword } from './actions'
 
 // Passkey support is only known in the browser; the server render assumes none.
@@ -21,9 +23,9 @@ function LoginForm() {
   const [code, setCode] = useState('')
   const [needsCode, setNeedsCode] = useState(false)
   const [submit, pending] = useAction(signInWithPassword)
-  const [getOptions, loadingOptions] = useAction(passkeySignInOptions)
   const [verifyPasskey, verifying] = useAction(signInWithPasskey)
   const passkeys = usePasskeySupport()
+  const passkeyOptions = usePrefetched(passkeySignInOptions, passkeys)
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,14 +35,20 @@ function LoginForm() {
   }
 
   const signInWithPasskeyFlow = async () => {
-    const options = await getOptions()
-    if (!options.ok || !options.data) return
-    try {
-      await verifyPasskey(await startAuthentication({ optionsJSON: options.data }), next)
-    } catch {
-      // The browser's own prompt was dismissed or failed; it already said why.
-      toast.message('No passkey was used.')
+    // Normally ready, so the prompt opens on the click itself (no await before it).
+    const optionsJSON = passkeyOptions.ready() ?? await passkeyOptions.load()
+    if (!optionsJSON) {
+      toast.error("Couldn't reach the server. Check your connection and try again.")
+      return
     }
+    let response
+    try {
+      response = await startAuthentication({ optionsJSON })
+    } catch (error) {
+      toast.error(passkeyError(error, 'Passkey sign-in'))
+      return
+    }
+    await verifyPasskey(response, next)
   }
 
   return (
@@ -61,7 +69,7 @@ function LoginForm() {
       {passkeys && !needsCode && (
         <>
           <div className="flex items-center gap-3 text-xs text-ink-3"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-          <Button size="lg" className="w-full" pending={loadingOptions || verifying} onClick={signInWithPasskeyFlow}><KeyRound />Sign in with a passkey</Button>
+          <Button size="lg" className="w-full" pending={verifying} onClick={signInWithPasskeyFlow}><KeyRound />Sign in with a passkey</Button>
         </>
       )}
     </div>

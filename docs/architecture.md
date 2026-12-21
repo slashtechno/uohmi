@@ -75,9 +75,9 @@ Sign-in rules are in `lib/sign-in.ts`:
 - Every password attempt costs a gsdb read, and a failure a write, from the budget all apps share. A bot hammering `/login` spends that budget; the Vercel firewall is the place to rate-limit by IP if that ever happens.
 - A TOTP code works once: the credential's `counter` holds the last accepted time step.
 
-Both are managed on `/security`. Each factor is a row in Credentials, so deleting a row in the sheet removes it if you're locked out. Turning TOTP off needs a current code, so a stolen session alone can't.
+Both are managed on `/security`, which also explains recovery. Turning TOTP off needs a current code or a passkey, so a stolen session alone can't; the passkey is the way out when the app is lost. Each factor is a row in Credentials, so deleting the `totp` row in the sheet is the last resort (no recovery codes: the database is the owner's own recovery).
 
-The session cookie is `session.<sign-in time>` signed with `SESSION_SECRET`, valid for 30 days. It's checked without a database read. Rotating the secret signs everyone out. A passkey ceremony's challenge rides in a second signed cookie for five minutes. `src/proxy.ts` redirects signed-out requests to `/login`, except `/login`, `/pay/*` and `/api/public/*`. Because server actions can be posted to any URL, each admin action and route also checks the session itself (`adminAction`/`adminRoute` in `lib/action.ts`).
+The session cookie is `session.<sign-in time>` signed with `SESSION_SECRET`, valid for 30 days. It's checked without a database read. Rotating the secret signs everyone out. A passkey challenge is stateless: a sealed purpose, time and nonce, valid for five minutes, so pages fetch one before the click (browsers only open the passkey prompt directly on a click, not after a round trip). `src/proxy.ts` redirects signed-out requests to `/login`, except `/login`, `/pay/*` and `/api/public/*`. Because server actions can be posted to any URL, each admin action and route also checks the session itself (`adminAction`/`adminRoute` in `lib/action.ts`).
 
 ## Notifications
 

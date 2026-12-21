@@ -1,5 +1,5 @@
 'use client'
-import { startRegistration } from '@simplewebauthn/browser'
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { KeyRound, Smartphone, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -8,26 +8,33 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { ConfirmAction } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { useAction } from '@/hooks/useAction'
+import { usePrefetched } from '@/hooks/usePrefetched'
 import { formatDate } from '@/lib/format'
-import { disableTotp, enableTotp, newTotpSecret, passkeyRegistrationOptions, registerPasskey, removePasskey } from './actions'
+import { passkeyError } from '@/lib/passkey-errors'
+import {
+  disableTotp, disableTotpWithPasskey, enableTotp, newTotpSecret, passkeyOptions, passkeyRegistrationOptions, registerPasskey, removePasskey,
+} from './actions'
 
 type Passkey = { id: string; name: string; createdAt: string; lastUsedAt?: string }
 
 export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: string }) {
   const [name, setName] = useState('')
-  const [getOptions, loadingOptions] = useAction(passkeyRegistrationOptions)
   const [register, registering] = useAction(registerPasskey)
+  const options = usePrefetched(passkeyRegistrationOptions)
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault()
-    const options = await getOptions()
-    if (!options.ok || !options.data) return
+    // Normally ready, so the prompt opens on the click itself (no await before it).
+    const optionsJSON = options.ready() ?? await options.load()
+    if (!optionsJSON) return void toast.error("Couldn't reach the server. Check your connection and try again.")
+    let response
     try {
-      const response = await startRegistration({ optionsJSON: options.data })
-      if ((await register(response, name)).ok) setName('')
-    } catch {
-      toast.message('No passkey was added.')
+      response = await startRegistration({ optionsJSON })
+    } catch (error) {
+      return void toast.error(passkeyError(error, 'Adding the passkey'))
     }
+    if ((await register(response, name)).ok) setName('')
+    void options.load()  // the new passkey joins the list a device mustn't register twice
   }
 
   return (
@@ -57,18 +64,20 @@ export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: st
       )}
       <form onSubmit={add} className="flex gap-2">
         <Input aria-label="Passkey name" value={name} onChange={e => setName(e.target.value)} placeholder="Name, like “iPhone”" required maxLength={60} className="flex-1" />
-        <Button type="submit" pending={loadingOptions || registering}><KeyRound />Add passkey</Button>
+        <Button type="submit" pending={registering}><KeyRound />Add passkey</Button>
       </form>
     </Card>
   )
 }
 
-export function TotpCard({ enabled }: { enabled: boolean }) {
+export function TotpCard({ enabled, hasPasskeys }: { enabled: boolean; hasPasskeys: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; qrSvg: string } | null>(null)
   const [code, setCode] = useState('')
   const [start, starting] = useAction(newTotpSecret)
   const [enable, enabling] = useAction(enableTotp)
   const [disable, disabling] = useAction(disableTotp)
+  const [disableWithPasskey, confirmingPasskey] = useAction(disableTotpWithPasskey)
+  const stepUp = usePrefetched(passkeyOptions, enabled && hasPasskeys)
 
   const begin = async () => {
     const result = await start()
@@ -83,6 +92,17 @@ export function TotpCard({ enabled }: { enabled: boolean }) {
     e.preventDefault()
     if ((await disable(code)).ok) setCode('')
   }
+  const turnOffWithPasskey = async () => {
+    const optionsJSON = stepUp.ready() ?? await stepUp.load()
+    if (!optionsJSON) return void toast.error("Couldn't reach the server. Check your connection and try again.")
+    let response
+    try {
+      response = await startAuthentication({ optionsJSON })
+    } catch (error) {
+      return void toast.error(passkeyError(error, 'Confirming with a passkey'))
+    }
+    await disableWithPasskey(response)
+  }
   const codeField = (
     <Field label="Code from the app">
       {id => <Input id={id} value={code} onChange={e => setCode(e.target.value)} required inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={8} />}
@@ -96,7 +116,14 @@ export function TotpCard({ enabled }: { enabled: boolean }) {
         <form onSubmit={turnOff} className="space-y-4">
           <p className="flex items-center gap-2 text-sm text-ink-2"><Smartphone className="size-4" />On. Signing in with the password also asks for a code.</p>
           {codeField}
-          <Button type="submit" variant="danger" pending={disabling}>Turn off</Button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="submit" variant="danger" pending={disabling}>Turn off</Button>
+            {hasPasskeys && (
+              <span className="text-sm text-ink-3">
+                Lost the app? <Button variant="link" size="sm" className="h-auto px-0" pending={confirmingPasskey} onClick={turnOffWithPasskey}>Turn off with a passkey</Button>
+              </span>
+            )}
+          </div>
         </form>
       ) : setup ? (
         <form onSubmit={confirm} className="space-y-4">

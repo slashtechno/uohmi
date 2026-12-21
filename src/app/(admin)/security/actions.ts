@@ -1,5 +1,5 @@
 'use server'
-import type { RegistrationResponseJSON } from '@simplewebauthn/server'
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import { z } from 'zod'
 import { adminAction } from '@/lib/action'
 import * as signIn from '@/lib/sign-in'
@@ -15,9 +15,17 @@ export const enableTotp = adminAction(async (secret: string, input: string) => {
 })
 
 export const disableTotp = adminAction(async (input: string) => {
-  await signIn.disableTotp(code.parse(input))
+  await signIn.disableTotp({ code: code.parse(input) })
   return { message: 'Authenticator app removed' }
 })
+
+/** For when the authenticator app is lost: a passkey proves it's you instead. */
+export const disableTotpWithPasskey = adminAction(async (response: AuthenticationResponseJSON) => {
+  await signIn.disableTotp({ passkey: response })
+  return { message: 'Authenticator app removed' }
+})
+
+export const passkeyOptions = adminAction(async () => ({ data: await signIn.passkeyOptions() }))
 
 export const passkeyRegistrationOptions = adminAction(async () => ({ data: await signIn.passkeyRegistrationOptions() }))
 
