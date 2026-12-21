@@ -12,7 +12,8 @@ import { Confetti } from './Confetti'
 import { PayForm } from './PayForm'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Your invoice', robots: { index: false } }
+const UNTITLED = 'Your invoice'
+export const metadata: Metadata = { title: UNTITLED, robots: { index: false } }
 
 export default async function PayPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
@@ -48,7 +49,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
           <p className="font-serif text-2xl font-bold text-accent">{brand.name}</p>
           <p className="text-ink-2">{brand.payPageTagline}</p>
         </div>
-        <h1 className="text-lg font-semibold text-ink">{tab.title || 'Your invoice'}</h1>
+        <h1 className="text-lg font-semibold text-ink">{tab.title || UNTITLED}</h1>
 
         <ul className="space-y-2">
           {items.map(item => (

@@ -28,7 +28,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const owed = summaries
     .filter(s => !isArchived(s.tab) && s.tab.recipientName)
     .reduce((sum, s) => sum + Math.max(0, s.balance), 0)
-  const counts = { all: summaries.length, invoices: summaries.filter(s => !isMemo(s.tab.mode)).length, memos: summaries.filter(s => isMemo(s.tab.mode)).length }
+  // Counts match what the list shows: archived tabs sit in their own section below.
+  const open = summaries.filter(s => !isArchived(s.tab))
+  const counts = { all: open.length, invoices: open.filter(s => !isMemo(s.tab.mode)).length, memos: open.filter(s => isMemo(s.tab.mode)).length }
   const shown = summaries.filter(s => filter === 'all' || (filter === 'memos') === isMemo(s.tab.mode))
   // Payments waiting for confirmation first, then newest.
   const active = shown.filter(s => !isArchived(s.tab)).sort((a, b) => Number(b.pendingPayments > 0) - Number(a.pendingPayments > 0))

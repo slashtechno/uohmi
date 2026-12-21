@@ -64,7 +64,7 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
     <div className="mt-4 space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium text-ink-2">Add expense</h3>
       <form onSubmit={addOne} className="flex gap-2">
-        <Input aria-label="Description" value={description} onChange={e => setDescription(e.target.value)} placeholder="What was this for?" className="flex-1" />
+        <Input aria-label="Description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Item" className="flex-1" />
         <div className="w-32 shrink-0"><MoneyInput aria-label="Amount" value={amount} onValueChange={setAmount} allowNegative /></div>
         <Button type="submit" variant="primary" pending={adding && !reviewing} aria-label="Add item"><Plus /></Button>
       </form>

@@ -1,6 +1,8 @@
+'use client'
+import { RadioGroup } from 'radix-ui'
 import { cn } from '@/lib/cn'
 
-/** A small either/or control, for choices that change how a form below it behaves. */
+/** A compact choice between a few options, for settings that change how the form below it behaves. */
 export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string
   options: readonly { value: T; label: string }[]
@@ -8,19 +10,16 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
   onChange: (value: T) => void
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-border bg-card-hover/60 p-0.5 text-xs">
+    <RadioGroup.Root aria-label={label} value={value} onValueChange={v => onChange(v as T)} orientation="horizontal" className="inline-flex rounded-lg border border-border bg-card-hover/60 p-0.5 text-sm">
       {options.map(o => (
-        <button
+        <RadioGroup.Item
           key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={cn('rounded-md px-2.5 py-1 font-medium transition-colors', o.value === value ? 'bg-card text-ink shadow-sm' : 'text-ink-3 hover:text-ink')}
+          value={o.value}
+          className="rounded-md px-3 py-1.5 font-medium text-ink-3 transition-colors hover:text-ink data-[state=checked]:bg-card data-[state=checked]:text-ink data-[state=checked]:shadow-sm"
         >
           {o.label}
-        </button>
+        </RadioGroup.Item>
       ))}
-    </div>
+    </RadioGroup.Root>
   )
 }

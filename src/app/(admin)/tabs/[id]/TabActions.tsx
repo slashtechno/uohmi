@@ -114,7 +114,7 @@ function ConvertForm({ tab, onDone }: { tab: TabInfo; onDone: () => void }) {
     // Enter must not send an email; only the buttons do.
     <form className="space-y-4" onSubmit={e => e.preventDefault()}>
       <TonePicker value={tone} onChange={setTone} />
-      <TabFields memo={false} values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
+      <TabFields memo={false} focusName values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
       <div className="flex gap-2">
         <Button type="button" className="flex-1" pending={pending} onClick={() => send(false)}>Send &amp; keep open</Button>
         <Button variant="primary" className="flex-1" pending={pending} onClick={() => send(true)}>Send final total</Button>
