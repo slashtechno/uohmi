@@ -17,7 +17,7 @@ const { parseReceipt, toItems } = await import('./receipt-parser')
 type Kind = 'item' | 'discount' | 'tax' | 'tip' | 'fee'
 const line = (kind: Kind, description: string, amountCents: number, appliesTo: number | null = null) => ({ kind, description, amountCents, appliesTo })
 const receipt = (lines: ReturnType<typeof line>[], totalCents: number, currency = 'USD') =>
-  ({ merchant: 'Cafe', date: null, currency, title: 'Lunch at Cafe', lines, totalCents })
+  ({ merchant: 'Cafe', date: null, currency, title: 'Lunch at Cafe', severalTransactions: false, lines, totalCents })
 const total = (items: { amountCents: number }[]) => items.reduce((s, i) => s + i.amountCents, 0)
 
 test('signs come from the kind, not from how the model wrote the amount', () => {
@@ -67,4 +67,13 @@ test('a mismatch that survives the retry, or a foreign currency, comes back as a
   expect(result.warnings).toHaveLength(2)
   expect(result.warnings[0]).toContain('$17.00')
   expect(result.warnings[1]).toContain('EUR')
+})
+
+test('proof without itemized lines, like a payment screenshot, becomes one item for the amount charged', async () => {
+  calls.length = 0
+  outputs.push(receipt([], 1175))
+  const result = await parseReceipt(new ArrayBuffer(1), 'image/png')
+  expect(calls).toHaveLength(1)
+  expect(result.items).toEqual([{ description: 'Cafe', amountCents: 1175 }])
+  expect(result.warnings).toEqual([])
 })

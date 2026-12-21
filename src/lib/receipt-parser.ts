@@ -16,6 +16,7 @@ const receiptSchema = z.object({
   date: z.string().nullable().describe('Date of the purchase as YYYY-MM-DD, or null if none is shown.'),
   currency: z.string().nullable().describe('3-letter ISO 4217 currency code of the amounts, or null if unclear.'),
   title: z.string().describe('A label for this expense under 60 characters: what was bought and where, e.g. "Dinner at Joe\'s Pizza", "Groceries from Trader Joe\'s", "Uber to SFO".'),
+  severalTransactions: z.boolean().describe('true if the image shows several separate purchases, such as a list of bank or card transactions.'),
   lines: z.array(z.object({
     kind: z.enum(LINE_KINDS).describe('item: something purchased. discount: a coupon, promotion, markdown or other reduction. tax: sales tax, VAT, GST. tip: tip or gratuity. fee: service charge, delivery, bag or other fee.'),
     description: z.string(),
@@ -27,8 +28,10 @@ const receiptSchema = z.object({
 
 type Receipt = z.infer<typeof receiptSchema>
 
-const INSTRUCTIONS = `You transcribe receipts for an expense-splitting app. Report what is printed; don't calculate or adjust anything.
+const INSTRUCTIONS = `You transcribe proof of purchase for an expense-splitting app: receipts, invoices, and screenshots of payment, card, wallet or bank app transactions. Report what is shown; don't calculate or adjust anything.
 
+- If it isn't itemized (a payment confirmation or a single transaction), report the amount charged as one item line, described as what was bought or from whom, and as the total. Balances, available credit, credit limits, cashback and rewards are not purchases: ignore them.
+- If it shows several separate transactions, transcribe only the one shown in detail or, in a list, the first, and set \`severalTransactions\`.
 - One entry in \`lines\` per printed line that has an amount, in printed order, typed by \`kind\`. Include every discount, tax, tip and fee line.
 - Skip subtotals, totals, balance, change and payment/tender rows (cash, card, "amount paid").
 - If prices already include tax and tax is only noted (e.g. "incl. VAT"), don't add a tax line.
@@ -104,6 +107,16 @@ export function toItems(lines: Receipt['lines']): ParsedItem[] {
     .map(({ description, amountCents }) => ({ description, amountCents }))
 }
 
+/**
+ * The receipt's items. When the model read an amount but listed no lines, which happens with
+ * non-itemized proof such as a payment screenshot (the one amount looks like a total), that amount
+ * becomes a single item rather than an empty import.
+ */
+function itemsOf(r: Receipt): ParsedItem[] {
+  if (r.lines.length === 0 && r.totalCents > 0) return [{ description: r.merchant?.trim() || r.title.trim() || 'Purchase', amountCents: r.totalCents }]
+  return toItems(r.lines)
+}
+
 const mismatched = (items: ParsedItem[], r: Receipt) => r.totalCents > 0 && Math.abs(sum(items) - r.totalCents) > 1
 
 export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Promise<ParsedReceipt> {
@@ -123,7 +136,7 @@ export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Pro
       messages: [{
         role: 'user',
         content: [
-          { type: 'text', text: `Transcribe this receipt.${correction ? `\n\n${correction}` : ''}` },
+          { type: 'text', text: `Transcribe this.${correction ? `\n\n${correction}` : ''}` },
           isPdf ? { type: 'file', data: file, mediaType } : { type: 'image', image: file, mediaType },
         ],
       }],
@@ -132,20 +145,21 @@ export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Pro
   }
 
   let receipt = await run()
-  let items = toItems(receipt.lines)
+  let items = itemsOf(receipt)
   // The lines should account for the printed total; if not, one was probably misread or missed.
   if (mismatched(items, receipt)) {
     receipt = await run(
       `A previous transcription's lines came to ${formatMoney(sum(items))} after discounts, but the receipt's total is ${formatMoney(receipt.totalCents)}. ` +
       'Re-read every line, including discounts, tax, tip and fees, and check each amount and kind.',
     )
-    items = toItems(receipt.lines)
+    items = itemsOf(receipt)
   }
 
   const warnings: string[] = []
   if (mismatched(items, receipt)) {
     warnings.push(`Items add up to ${formatMoney(sum(items))} but the receipt total is ${formatMoney(receipt.totalCents)}. Check tax, tip or discounts.`)
   }
+  if (receipt.severalTransactions) warnings.push(`This shows several transactions; only "${receipt.title.trim()}" was read. Crop to the one you want.`)
   const currency = receipt.currency?.toUpperCase()
   if (currency && currency !== 'USD') warnings.push(`Amounts are in ${currency}; they were imported as dollars without conversion.`)
 
