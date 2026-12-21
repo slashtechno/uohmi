@@ -1,7 +1,7 @@
 // Storage key rules, shared by the browser and the server.
 //
 // Every file is uploaded once, straight from the browser, to `uploads/<nanoid>.<ext>`. A file is kept
-// while a Files row points at it; unreferenced uploads older than an hour are swept (see sweepUploads).
+// while a Files row points at it; unreferenced uploads older than a day are swept (see sweepAbandonedUploads).
 // `receipts/…` keys predate the Files table and are kept the same way; `staging/…` keys are leftovers
 // from the old parse flow and are always swept.
 
@@ -35,4 +35,5 @@ export const isPdf = (key: string) => mediaTypeOf(key) === 'application/pdf'
 
 export const UPLOAD_KEY = /^uploads\/[\w-]{16}\.(png|jpg|webp|gif|pdf)$/
 
-export const UNREFERENCED_MAX_AGE_MS = 60 * 60 * 1000
+// A day, not an hour: a receipt can sit in an unsent form for a while, and sweeping it would break it.
+export const UNREFERENCED_MAX_AGE_MS = 24 * 60 * 60 * 1000

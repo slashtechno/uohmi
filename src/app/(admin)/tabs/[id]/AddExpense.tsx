@@ -43,8 +43,10 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
     const parsed = rowsToItems(review)
     if ('error' in parsed) return toast.error(parsed.error)
     if (parsed.items.length > 0 && !(await add(tabId, parsed.items, canNotify && notify)).ok) return
-    if (uploads.ready.length > 0 && !(await attach(tabId, uploads.ready)).ok) return
+    // The items are in now, so clear the review either way: trying again must not add them twice.
+    const files = uploads.ready
     discard()
+    if (files.length > 0) await attach(tabId, files)
   }
 
   function discard() {

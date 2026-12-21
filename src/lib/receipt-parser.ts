@@ -69,7 +69,9 @@ const sum = (items: { amountCents: number }[]) => items.reduce((n, i) => n + i.a
  * The result always adds up to what the transcribed lines add up to.
  */
 export function toItems(lines: Receipt['lines']): ParsedItem[] {
-  const out = lines.map(l => ({ kind: l.kind, description: l.description.trim(), amountCents: Math.abs(l.amountCents) }))
+  const LABELS = { item: 'Item', discount: 'Discount', tax: 'Tax', tip: 'Tip', fee: 'Fee' } as const
+  // A line without a description keeps its amount (dropping it would change the total) under a plain label.
+  const out = lines.map(l => ({ kind: l.kind, description: l.description.trim() || LABELS[l.kind], amountCents: Math.abs(l.amountCents) }))
   const goods = out.filter(l => l.kind === 'item')
   let orderDiscount = 0
   for (const [i, line] of out.entries()) {
@@ -96,7 +98,7 @@ export function toItems(lines: Receipt['lines']): ParsedItem[] {
     out.push({ kind: 'discount', description: 'Discount', amountCents: -orderDiscount })
   }
   return out
-    .filter(l => l.amountCents !== 0 && l.description)
+    .filter(l => l.amountCents !== 0)
     .map(({ description, amountCents }) => ({ description, amountCents }))
 }
 

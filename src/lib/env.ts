@@ -11,7 +11,7 @@ const schema = z.object({
   GSDB_API_KEY: optional,
 
   ADMIN_PASSWORD: z.string().min(1, 'ADMIN_PASSWORD is required'),
-  SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters (openssl rand -hex 32)'),
+  SESSION_SECRET: z.string().min(1, 'SESSION_SECRET is required (openssl rand -hex 32)'),
 
   RESEND_API_KEY: optional,
   RESEND_FROM_EMAIL: optional,
@@ -49,6 +49,8 @@ export function env(): Env {
   if (local && e.NODE_ENV === 'production') throw new Error('GSDB_URL is required in production')
   if (!local && (!e.GSDB_APP_ID || !e.GSDB_API_KEY)) throw new Error('GSDB_APP_ID and GSDB_API_KEY are required with GSDB_URL')
   if (e.RESEND_API_KEY && !e.RESEND_FROM_EMAIL) throw new Error('RESEND_FROM_EMAIL is required with RESEND_API_KEY')
+  // A warning, not an error: an existing deployment with a short secret should keep working.
+  if (e.SESSION_SECRET.length < 16) console.warn('SESSION_SECRET is short; use a long random value (openssl rand -hex 32).')
   return (cached = e)
 }
 

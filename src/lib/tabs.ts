@@ -18,15 +18,28 @@ async function load(id: string, need?: keyof Capabilities): Promise<db.TabDetail
 }
 
 /** Sends an email without letting a delivery failure undo the change that prompted it. */
-async function notify(event: EmailEvent, tabId: string, extra?: Parameters<typeof emailPayer>[2]): Promise<Outcome> {
-  const detail = await db.getTabDetail(tabId)
-  if (!detail) return { email: 'skipped' }
+async function send(event: EmailEvent, detail: db.TabDetail, extra?: Parameters<typeof emailPayer>[2]): Promise<Outcome> {
   try {
     return { email: await emailPayer(event, detail, extra) }
   } catch (e) {
-    console.error(`email ${event} for tab ${tabId} failed`, e)
+    console.error(`email ${event} for tab ${detail.tab.id} failed`, e)
     return { email: 'failed' }
   }
+}
+
+async function notify(event: EmailEvent, tabId: string, extra?: Parameters<typeof emailPayer>[2]): Promise<Outcome> {
+  const detail = await db.getTabDetail(tabId)
+  return detail ? send(event, detail, extra) : { email: 'skipped' }
+}
+
+/** Closes a tab and sends the final total, unless nothing is owed (then it may settle as paid). */
+async function finalizeTab(id: string): Promise<Outcome & { settled: boolean }> {
+  await db.setTabStatus(id, 'CLOSED')
+  await settleIfPaid(id)
+  const detail = await load(id)
+  const settled = detail.tab.status === 'PAID'
+  if (isMemo(detail.tab.mode) || detail.balance <= 0) return { email: 'skipped', settled }
+  return { ...(await send('finalized', detail)), settled }
 }
 
 /** Marks a closed tab paid once confirmed payments cover it. A running tab stays open. */
@@ -49,10 +62,16 @@ export async function createTab(input: CreateInput): Promise<{ id: string } & Ou
   const { items, attachments, finalize, ...fields } = input
   assertUploadKeys(attachments)
   const tab = await db.createTab(fields)
-  await Promise.all([db.addItems(tab.id, items), db.addAttachments(tab.id, attachments)])
+  try {
+    await Promise.all([db.addItems(tab.id, items), db.addAttachments(tab.id, attachments)])
+  } catch (e) {
+    // Don't leave a half-made tab behind for a retry to duplicate.
+    await db.deleteTab(tab.id).catch(console.error)
+    throw e
+  }
   if (isMemo(tab.mode)) return { id: tab.id, email: 'skipped' }
-  if (finalize) await db.setTabStatus(tab.id, 'CLOSED')
-  return { id: tab.id, ...(await notify(finalize ? 'finalized' : 'opened', tab.id)) }
+  if (finalize) return { id: tab.id, ...(await finalizeTab(tab.id)) }
+  return { id: tab.id, ...(await notify('opened', tab.id)) }
 }
 
 export async function addItems(id: string, items: db.NewItem[], notifyPayer: boolean): Promise<Outcome> {
@@ -88,12 +107,8 @@ export async function updateDetails(id: string, fields: { title?: string; notes?
 
 /** Closing a tab that's already paid off settles it instead; nobody gets a $0 total. */
 export async function closeTab(id: string): Promise<Outcome & { settled: boolean }> {
-  const { tab } = await load(id, 'close')
-  await db.setTabStatus(id, 'CLOSED')
-  await settleIfPaid(id)
-  const settled = (await load(id)).tab.status === 'PAID'
-  if (isMemo(tab.mode) || settled) return { email: 'skipped', settled }
-  return { ...(await notify('finalized', id)), settled }
+  await load(id, 'close')
+  return finalizeTab(id)
 }
 
 export async function reopenTab(id: string) {
@@ -117,11 +132,14 @@ export async function rotateLink(id: string): Promise<Outcome> {
   return notify('link-updated', id)
 }
 
-export async function convertToInvoice(id: string, input: Recipient & { tone: Tone; finalize: boolean }): Promise<Outcome> {
-  await load(id, 'convertToInvoice')
-  await db.updateTab(id, { mode: input.tone, recipientName: input.recipientName, recipientEmail: input.recipientEmail })
-  if (input.finalize) await db.setTabStatus(id, 'CLOSED')
-  return notify(input.finalize ? 'finalized' : 'opened', id)
+/** The title and note are passed in because they become visible to the payer; the form shows them first. */
+export async function convertToInvoice(id: string, input: Recipient & { tone: Tone; finalize: boolean; title?: string; notes?: string }): Promise<Outcome> {
+  const { tab } = await load(id, 'convertToInvoice')
+  await db.updateTab(id, { mode: input.tone, recipientName: input.recipientName, recipientEmail: input.recipientEmail, title: input.title, notes: input.notes })
+  if (input.finalize) return finalizeTab(id)
+  // A closed memo sent as an open tab is reopened, so the "still adding" email is true.
+  if (tab.status === 'CLOSED') await db.setTabStatus(id, 'OPEN')
+  return notify('opened', id)
 }
 
 /** Memos can merge into anything; an invoice can't merge into a memo, which would hide it from its payer. */
@@ -136,11 +154,11 @@ export async function mergeInto(sourceId: string, targetId: string): Promise<Out
 }
 
 export async function deleteTab(id: string): Promise<Outcome> {
-  const { tab } = await load(id)
-  const live = tab.status === 'OPEN' || tab.status === 'CLOSED'
-  const outcome = live ? await notify('cancelled', id) : { email: 'skipped' as const }
+  const detail = await load(id)
+  const live = detail.tab.status === 'OPEN' || detail.tab.status === 'CLOSED'
+  // Delete first, so a failed delete never tells the payer it's cancelled.
   await db.deleteTab(id)
-  return outcome
+  return live ? send('cancelled', detail) : { email: 'skipped' }
 }
 
 // ── Payments ────────────────────────────────────────────────────────────────

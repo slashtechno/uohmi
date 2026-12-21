@@ -20,7 +20,8 @@ export function gsdbDriver(config: { url: string; appId: string; apiKey: string 
         const hint = detail.includes('unknown_columns') ? ' (run `bun run migrate`)' : ''
         throw new Error(`gsdb ${method} ${path} → ${res.status} ${detail.slice(0, 300)}${hint}`)
       }
-      const retryAfter = Number(res.headers.get('retry-after'))
+      // Capped: gsdb has already retried Google for ~10s, and a page shouldn't hang for minutes.
+      const retryAfter = Math.min(Number(res.headers.get('retry-after')) || 0, 3)
       await sleep(retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** attempt)
     }
   }

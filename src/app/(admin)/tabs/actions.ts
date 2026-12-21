@@ -105,7 +105,7 @@ export const rotateLink = adminAction(async (tabId: string) => {
   return { message: withEmailNote('Payment link replaced', await tabs.rotateLink(id.parse(tabId))) }
 })
 
-const convertInput = z.object({ ...recipient, tone: z.enum(TONES), finalize: z.boolean() })
+const convertInput = z.object({ ...recipient, tone: z.enum(TONES), finalize: z.boolean(), title: optionalText(120), notes: optionalText(1000) })
 
 export const convertToInvoice = adminAction(async (tabId: string, input: z.input<typeof convertInput>) => {
   const data = convertInput.parse(input)

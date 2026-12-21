@@ -90,7 +90,7 @@ export default async function TabPage({ params }: Props) {
       {can.editDetails && <DetailsCard tab={tab} />}
 
       <TabActions
-        tab={{ id: tab.id, mode: tab.mode, status: tab.status, label: tabLabel(tab), recipientName: tab.recipientName, recipientEmail: tab.recipientEmail }}
+        tab={{ id: tab.id, mode: tab.mode, status: tab.status, label: tabLabel(tab), title: tab.title, notes: tab.notes, recipientName: tab.recipientName, recipientEmail: tab.recipientEmail }}
         can={can}
         mergeTargets={mergeTargets}
       />

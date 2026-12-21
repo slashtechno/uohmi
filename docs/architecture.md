@@ -49,7 +49,7 @@ Vercel caps function bodies at 4.5 MB, so file bytes never pass through a functi
 2. To read items, it sends `POST /api/receipts/parse {key}`. The server reads the file from storage and asks the model (`lib/receipt-parser.ts`). Total mismatches are retried once and otherwise returned as warnings.
 3. Attaching inserts a Files row with that same key. One upload serves both reading and attaching.
 
-An upload with no Files row after an hour is deleted on the next upload. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Deleting a tab deletes its files.
+An upload with no Files row after a day is deleted on the next upload. Older `receipts/` keys without a row are listed on the dashboard for manual deletion. Deleting a tab deletes its files.
 
 Admins load files through `/api/files/<key>`. Payers load them through `/api/public/tabs/<token>/files/<key>`, which only serves keys attached to that tab.
 
