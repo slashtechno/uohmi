@@ -12,15 +12,15 @@ import { usePrefetched } from '@/hooks/usePrefetched'
 import { formatDate } from '@/lib/format'
 import { passkeyError } from '@/lib/passkey-errors'
 import {
-  disableTotp, disableTotpWithPasskey, enableTotp, newTotpSecret, passkeyOptions, passkeyRegistrationOptions, registerPasskey, removePasskey,
+  disableTotp, disableTotpWithPasskey, enableTotp, signInAgain, newTotpSecret, passkeyOptions, passkeyRegistrationOptions, registerPasskey, removePasskey,
 } from './actions'
 
 type Passkey = { id: string; name: string; createdAt: string; lastUsedAt?: string }
 
-export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: string }) {
+export function PasskeysCard({ passkeys, host, canChange }: { passkeys: Passkey[]; host: string; canChange: boolean }) {
   const [name, setName] = useState('')
   const [register, registering] = useAction(registerPasskey)
-  const options = usePrefetched(passkeyRegistrationOptions)
+  const options = usePrefetched(passkeyRegistrationOptions, canChange)
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -51,7 +51,7 @@ export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: st
                 <span className="text-xs text-ink-3">{p.lastUsedAt ? `Last used ${formatDate(p.lastUsedAt)}` : `Added ${formatDate(p.createdAt)}`}</span>
               </span>
               <ConfirmAction
-                trigger={<Button variant="ghost" size="icon" aria-label={`Remove ${p.name}`}><Trash2 /></Button>}
+                trigger={<Button variant="ghost" size="icon" aria-label={`Remove ${p.name}`} disabled={!canChange}><Trash2 /></Button>}
                 title="Remove passkey"
                 description={`"${p.name}" won't be able to sign in anymore. Remove its entry from your device's password manager too.`}
                 confirmLabel="Remove"
@@ -63,14 +63,14 @@ export function PasskeysCard({ passkeys, host }: { passkeys: Passkey[]; host: st
         </ul>
       )}
       <form onSubmit={add} className="flex gap-2">
-        <Input aria-label="Passkey name" value={name} onChange={e => setName(e.target.value)} placeholder="Name, like “iPhone”" required maxLength={60} className="flex-1" />
-        <Button type="submit" pending={registering}><KeyRound />Add passkey</Button>
+        <Input aria-label="Passkey name" disabled={!canChange} value={name} onChange={e => setName(e.target.value)} placeholder="Name, like “iPhone”" required maxLength={60} className="flex-1" />
+        <Button type="submit" pending={registering} disabled={!canChange}><KeyRound />Add passkey</Button>
       </form>
     </Card>
   )
 }
 
-export function TotpCard({ enabled, hasPasskeys }: { enabled: boolean; hasPasskeys: boolean }) {
+export function TotpCard({ enabled, hasPasskeys, canChange }: { enabled: boolean; hasPasskeys: boolean; canChange: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; qrSvg: string } | null>(null)
   const [code, setCode] = useState('')
   const [start, starting] = useAction(newTotpSecret)
@@ -140,9 +140,14 @@ export function TotpCard({ enabled, hasPasskeys }: { enabled: boolean; hasPasske
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-ink-2">Ask for a 6-digit code after the password. Passkeys still sign in on their own.</p>
-          <Button pending={starting} onClick={begin}><Smartphone />Set up</Button>
+          <Button pending={starting} disabled={!canChange} onClick={begin}><Smartphone />Set up</Button>
         </div>
       )}
     </Card>
   )
+}
+
+export function SignInAgain() {
+  const [run, pending] = useAction(signInAgain)
+  return <Button size="sm" className="mt-2" pending={pending} onClick={() => run()}>Sign in again</Button>
 }

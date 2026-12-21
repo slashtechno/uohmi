@@ -55,3 +55,13 @@ test('with an authenticator app on, the password alone only asks for the code', 
   expect(isValidSession(jar.get(SESSION_COOKIE))).toBe(true)
   await expect(signIn.signInWithPassword(password, code)).rejects.toThrow("code didn't work")  // a code works once
 })
+
+test('changing sign-in methods needs a sign-in from the last 15 minutes', async () => {
+  await signIn.signInWithPassword(process.env.ADMIN_PASSWORD!, undefined)
+  await expect(signIn.removePasskey('none')).rejects.toThrow('already gone')  // recent: allowed through
+  const realNow = Date.now
+  Date.now = () => realNow() + 16 * 60 * 1000
+  try {
+    await expect(signIn.removePasskey('none')).rejects.toThrow('Sign in again')
+  } finally { Date.now = realNow }
+})

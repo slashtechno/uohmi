@@ -7,7 +7,7 @@ import { Secret, TOTP } from 'otpauth'
 import pLimit from 'p-limit'
 import QRCode from 'qrcode'
 import { ActionError } from './action'
-import { checkPassword, isOwnChallenge, newChallenge, startSession } from './auth'
+import { checkPassword, isOwnChallenge, newChallenge, signedInAt, startSession } from './auth'
 import { APP } from './branding'
 import * as db from './db'
 import { appUrl } from './env'
@@ -126,6 +126,19 @@ const transportsOf = (c: db.Credential) => (c.transports ? c.transports.split(',
 
 // ── Managing factors (admin only; callers check the session) ───────────────
 
+// Adding or removing a factor needs a recent sign-in (like GitHub's sudo mode), so a stolen session
+// cookie can't plant its own passkey and outlive the session. Turning TOTP off asks for proof instead.
+const RECENT_SIGN_IN_MS = 15 * 60 * 1000
+
+export async function hasRecentSignIn() {
+  const at = await signedInAt()
+  return at !== null && Date.now() - at < RECENT_SIGN_IN_MS
+}
+
+async function requireRecentSignIn() {
+  if (!(await hasRecentSignIn())) throw new ActionError('Sign in again to change sign-in methods. It’s been more than 15 minutes.')
+}
+
 /** Factors as shown on the security page. Secrets and keys stay on the server. */
 export async function listFactors() {
   const { credentials } = await db.getSignInState()
@@ -143,6 +156,7 @@ export async function newTotpSecret() {
 }
 
 export async function enableTotp(secret: string, code: string) {
+  await requireRecentSignIn()
   const { credentials } = await db.getSignInState()
   if (totpOf(credentials)) throw new ActionError('An authenticator app is already set up.')
   const step = codeStep(secret, code)
@@ -181,6 +195,7 @@ export async function passkeyRegistrationOptions() {
 }
 
 export async function registerPasskey(response: RegistrationResponseJSON, name: string) {
+  await requireRecentSignIn()
   const { rpID, origin } = relyingParty()
   const result = await verifyRegistrationResponse({
     response, expectedChallenge: c => isOwnChallenge('register', c), expectedOrigin: origin, expectedRPID: rpID,
@@ -202,6 +217,7 @@ export async function registerPasskey(response: RegistrationResponseJSON, name: 
 
 /** Passkeys only: the authenticator app is removed through disableTotp, which needs a code. */
 export async function removePasskey(id: string) {
+  await requireRecentSignIn()
   const { credentials } = await db.getSignInState()
   if (!credentials.some(c => c.id === id && c.kind === 'passkey')) throw new ActionError('That passkey is already gone.')
   await db.removeCredential(id)

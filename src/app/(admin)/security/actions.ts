@@ -2,6 +2,7 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import { z } from 'zod'
 import { adminAction } from '@/lib/action'
+import { endSession } from '@/lib/auth'
 import * as signIn from '@/lib/sign-in'
 
 const code = z.string().trim().min(6, 'Enter the 6-digit code.').max(10)
@@ -23,6 +24,12 @@ export const disableTotp = adminAction(async (input: string) => {
 export const disableTotpWithPasskey = adminAction(async (response: AuthenticationResponseJSON) => {
   await signIn.disableTotp({ passkey: response })
   return { message: 'Authenticator app removed' }
+})
+
+/** Changing sign-in methods needs a recent sign-in: this starts one and comes back here. */
+export const signInAgain = adminAction(async () => {
+  await endSession()
+  return { redirectTo: '/login?next=/security' }
 })
 
 export const passkeyOptions = adminAction(async () => ({ data: await signIn.passkeyOptions() }))

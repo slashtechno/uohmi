@@ -26,10 +26,18 @@ function unseal(value: string | undefined): string | null {
   return safeEqual(value.slice(dot + 1), sign(payload)) ? payload : null
 }
 
-/** A session is `session.<issuedAt ms>`, sealed; it expires SESSION_MAX_AGE_S after sign-in. */
-export function isValidSession(value: string | undefined): boolean {
+/** When a session cookie signed in (ms), if it's ours and unexpired. A session is `session.<issuedAt ms>`, sealed. */
+function sessionStart(value: string | undefined): number | null {
   const [kind, issuedAt] = unseal(value)?.split('.') ?? []
-  return kind === 'session' && Date.now() - Number(issuedAt) < SESSION_MAX_AGE_S * 1000
+  const at = Number(issuedAt)
+  return kind === 'session' && Date.now() - at < SESSION_MAX_AGE_S * 1000 ? at : null
+}
+
+export const isValidSession = (value: string | undefined) => sessionStart(value) !== null
+
+/** When this request's session signed in, or null when signed out. */
+export async function signedInAt(): Promise<number | null> {
+  return sessionStart((await cookies()).get(SESSION_COOKIE)?.value)
 }
 
 export const checkPassword = (password: string) => safeEqual(password, env().ADMIN_PASSWORD)
