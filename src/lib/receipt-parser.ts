@@ -35,7 +35,9 @@ const INSTRUCTIONS = `You transcribe receipts for an expense-splitting app. Repo
 - Item descriptions must be understandable on their own next to items from other receipts: name generic lines from the merchant and what was bought. Include the quantity if more than one. Keep them short, in normal capitalization, without SKUs, codes or words like "assorted".
 - Discount, tax, tip and fee descriptions: as printed, cleaned up (e.g. "Tax (9.5%)", "Coupon (15% off)").`
 
-export const DEFAULT_RECEIPT_MODEL = 'openai/gpt-5-nano'
+// Picked by running gen-test-receipt.py variants through the free-tier vision models (Dec 2026):
+// as accurate as gpt-5-nano on them, with a median of 4s against 10s.
+export const DEFAULT_RECEIPT_MODEL = 'openai/gpt-5.4-nano'
 
 /** Which model reads receipts: `RECEIPT_MODEL` picks any AI Gateway model; OPENAI_BASE_URL a local one. */
 function model(): LanguageModel {
