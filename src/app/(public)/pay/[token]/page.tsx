@@ -48,7 +48,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
           <p className="font-serif text-2xl font-bold text-accent">{brand.name}</p>
           <p className="text-ink-2">{brand.payPageTagline}</p>
         </div>
-        {tab.title && <h1 className="text-lg font-semibold text-ink">{tab.title}</h1>}
+        <h1 className="text-lg font-semibold text-ink">{tab.title || 'Your invoice'}</h1>
 
         <ul className="space-y-2">
           {items.map(item => (

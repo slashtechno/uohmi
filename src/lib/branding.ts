@@ -86,8 +86,6 @@ export const TONE_BRANDS: Record<Tone, ToneBrand> = {
 }
 
 export const MEMO_BRAND = {
-  pickerLabel: 'memo',
-  pickerHint: 'Just for you, nothing is sent',
   accent: { base: '#7f9a74', dark: '#5f7a55', bg: '#eef3ea' },
 } as const
 

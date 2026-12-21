@@ -56,7 +56,7 @@ export default async function TabPage({ params }: Props) {
       <Card className="animate-fade-in space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-accent-dark">{memo ? 'Memo' : `Invoice · ${tab.mode}`}</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-accent-dark">{memo ? 'Memo' : 'Invoice'}</p>
             <h1 className="font-serif text-2xl font-bold text-ink">{tabLabel(tab)}</h1>
             <p className="text-sm text-ink-2">
               {[tab.title && tab.recipientName, tab.recipientEmail, `Started ${formatDate(tab.createdAt)}`].filter(Boolean).join(' · ')}

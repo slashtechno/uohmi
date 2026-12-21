@@ -4,26 +4,28 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeft } from 'lucide-react'
 import { appendRows, blankRow, ItemsEditor, rowsFrom, rowsToItems, type ItemRow } from '@/components/items/ItemsEditor'
-import { ModePicker } from '@/components/ModePicker'
+import { TonePicker } from '@/components/TonePicker'
 import { attachesFiles, readsItems, receiptUseHint, ReceiptUsePicker, type ReceiptUse } from '@/components/receipts/ReceiptUsePicker'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
 import { TabFields, type TabFieldValues } from '@/components/tabs/TabFields'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Segmented } from '@/components/ui/Segmented'
 import { Notice } from '@/components/ui/Notice'
 import { useAction } from '@/hooks/useAction'
 import { useUploads } from '@/hooks/useUploads'
-import { accentStyle, isMemo, MODES, type Mode } from '@/lib/branding'
+import { accentStyle, DEFAULT_TONE, isMemo, type Mode, type Tone } from '@/lib/branding'
 import { createTab } from '../actions'
 
 export function NewTabForm({ initialMode }: { initialMode: Mode }) {
-  const [mode, setMode] = useState<Mode>(initialMode)
+  const [memo, setMemo] = useState(isMemo(initialMode))
+  const [tone, setTone] = useState<Tone>(isMemo(initialMode) ? DEFAULT_TONE : initialMode)
+  const mode: Mode = memo ? 'memo' : tone
   const [fields, setFields] = useState<TabFieldValues>({ title: '', recipientName: '', recipientEmail: '', notes: '' })
   const [rows, setRows] = useState<ItemRow[]>([blankRow()])
   const [receiptUse, setReceiptUse] = useState<ReceiptUse>('read-attach')
   const [warnings, setWarnings] = useState<string[]>([])
   const [create, pending] = useAction(createTab)
-  const memo = isMemo(mode)
 
   const uploads = useUploads({
     parse: readsItems(receiptUse),
@@ -53,8 +55,15 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
 
         {/* No implicit submit: Enter in an item row must not email anyone. */}
         <form className="space-y-5" onSubmit={e => e.preventDefault()}>
-          <ModePicker modes={MODES} value={mode} onChange={setMode} />
-          {memo && <Notice tone="accent">Memos are private: nobody is emailed and there&apos;s no pay link. You can turn one into an invoice later.</Notice>}
+          <Segmented
+            label="Kind"
+            options={[{ value: 'invoice', label: 'Invoice' }, { value: 'memo', label: 'Memo' }]}
+            value={memo ? 'memo' : 'invoice'}
+            onChange={kind => setMemo(kind === 'memo')}
+          />
+          {memo
+            ? <Notice tone="accent">Memos are private: nobody is emailed and there&apos;s no pay link. You can turn one into an invoice later.</Notice>
+            : <TonePicker value={tone} onChange={setTone} />}
 
           <TabFields memo={memo} values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
 

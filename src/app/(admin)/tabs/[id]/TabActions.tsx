@@ -1,13 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { Bell, GitMerge, HeartHandshake, Lock, Send, Trash2, Undo2 } from 'lucide-react'
-import { ModePicker } from '@/components/ModePicker'
+import { TonePicker } from '@/components/TonePicker'
 import { TabFields, type TabFieldValues } from '@/components/tabs/TabFields'
 import { Button } from '@/components/ui/Button'
 import { ConfirmAction, FormDialog } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Field'
 import { useAction } from '@/hooks/useAction'
-import { DEFAULT_TONE, isMemo, TONES, type Mode, type Tone } from '@/lib/branding'
+import { DEFAULT_TONE, isMemo, type Mode, type Tone } from '@/lib/branding'
 import type { TabStatus } from '@/lib/db'
 import type { Capabilities } from '@/lib/tab-rules'
 import { closeTab, convertToInvoice, deleteTab, forgive, mergeInto, reopenTab, restoreTab, sendReminder } from '../actions'
@@ -113,7 +113,7 @@ function ConvertForm({ tab, onDone }: { tab: TabInfo; onDone: () => void }) {
   return (
     // Enter must not send an email; only the buttons do.
     <form className="space-y-4" onSubmit={e => e.preventDefault()}>
-      <ModePicker modes={TONES} value={tone} onChange={setTone} />
+      <TonePicker value={tone} onChange={setTone} />
       <TabFields memo={false} values={fields} onChange={patch => setFields(f => ({ ...f, ...patch }))} />
       <div className="flex gap-2">
         <Button type="button" className="flex-1" pending={pending} onClick={() => send(false)}>Send &amp; keep open</Button>

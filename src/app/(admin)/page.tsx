@@ -28,6 +28,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const owed = summaries
     .filter(s => !isArchived(s.tab) && s.tab.recipientName)
     .reduce((sum, s) => sum + Math.max(0, s.balance), 0)
+  const counts = { all: summaries.length, invoices: summaries.filter(s => !isMemo(s.tab.mode)).length, memos: summaries.filter(s => isMemo(s.tab.mode)).length }
   const shown = summaries.filter(s => filter === 'all' || (filter === 'memos') === isMemo(s.tab.mode))
   // Payments waiting for confirmation first, then newest.
   const active = shown.filter(s => !isArchived(s.tab)).sort((a, b) => Number(b.pendingPayments > 0) - Number(a.pendingPayments > 0))
@@ -57,7 +58,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               aria-current={f === filter ? 'page' : undefined}
               className={cn('rounded-full px-3 py-1 text-sm transition-colors', f === filter ? 'bg-ink text-bg' : 'text-ink-2 hover:bg-card-hover')}
             >
-              {FILTERS[f]}
+              {FILTERS[f]} <span className={f === filter ? 'opacity-70' : 'text-ink-3'}>{counts[f]}</span>
             </Link>
           ))}
         </nav>
@@ -94,7 +95,7 @@ function TabCard({ summary }: { summary: TabSummary }) {
   const badge = statusBadge(tab, summary)
   const memo = isMemo(tab.mode)
   const partial = paid > 0 && balance > 0
-  const subtitle = [memo ? 'Memo' : 'Invoice', tab.title && tab.recipientName, plural(itemCount, 'item'), timeAgo(tab.createdAt)].filter(Boolean).join(' · ')
+  const subtitle = [memo ? 'Memo' : 'Invoice', tab.title && tab.recipientName, plural(itemCount, 'item'), tab.status === 'CLOSED' && tab.closedAt ? `closed ${timeAgo(tab.closedAt)}` : timeAgo(tab.createdAt)].filter(Boolean).join(' · ')
 
   return (
     <li>

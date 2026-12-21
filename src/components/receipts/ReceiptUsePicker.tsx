@@ -1,4 +1,4 @@
-import { cn } from '@/lib/cn'
+import { Segmented } from '@/components/ui/Segmented'
 
 /** What dropped receipts are for: items read out of them, the files kept on the tab, or both. */
 export type ReceiptUse = 'read-attach' | 'read' | 'attach'
@@ -9,22 +9,7 @@ export const readsItems = (use: ReceiptUse) => use !== 'attach'
 export const attachesFiles = (use: ReceiptUse) => use !== 'read'
 
 export function ReceiptUsePicker({ options, value, onChange }: { options: readonly ReceiptUse[]; value: ReceiptUse; onChange: (use: ReceiptUse) => void }) {
-  return (
-    <div role="radiogroup" aria-label="What to do with receipts" className="inline-flex rounded-lg border border-border bg-card-hover/60 p-0.5 text-xs">
-      {options.map(use => (
-        <button
-          key={use}
-          type="button"
-          role="radio"
-          aria-checked={use === value}
-          onClick={() => onChange(use)}
-          className={cn('rounded-md px-2.5 py-1 font-medium transition-colors', use === value ? 'bg-card text-ink shadow-sm' : 'text-ink-3 hover:text-ink')}
-        >
-          {LABELS[use]}
-        </button>
-      ))}
-    </div>
-  )
+  return <Segmented label="What to do with receipts" options={options.map(use => ({ value: use, label: LABELS[use] }))} value={value} onChange={onChange} />
 }
 
 /** Shown under the picker, so it's clear who sees what. */
