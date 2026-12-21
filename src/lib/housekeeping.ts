@@ -7,6 +7,7 @@ const DAY = 24 * 60 * 60 * 1000
 const TASKS: Record<string, { everyMs: number; run: () => Promise<void> }> = {
   purgeDeletedTabs: { everyMs: DAY, run: db.purgeExpiredTabs },
   sweepAbandonedUploads: { everyMs: DAY, run: db.sweepAbandonedUploads },
+  clearStaleThrottles: { everyMs: DAY, run: () => db.clearStaleThrottles(DAY) },
 }
 
 // Each server instance checks the Housekeeping table at most this often, to spare gsdb's read budget.

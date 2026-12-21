@@ -12,8 +12,11 @@ export const TABLES = {
   Housekeeping: ['id', 'lastRunAt'],
   /** Sign-in factors: one row per passkey (id = its credential ID), and a row "totp" for the authenticator app. */
   Credentials: ['id', 'kind', 'name', 'secret', 'publicKey', 'counter', 'transports', 'createdAt', 'lastUsedAt'],
-  /** Rate limits that every server instance must see (id "login": failed sign-ins in the current window). */
-  Throttles: ['id', 'count', 'since'],
+  /**
+   * Rate-limited events every server instance must see, one row each (key "login": a failed sign-in).
+   * Rows are appended, never updated, so concurrent requests can't lose a count.
+   */
+  Throttles: ['id', 'key', 'at'],
 } as const satisfies Record<string, readonly string[]>
 
 export type Table = keyof typeof TABLES
@@ -24,7 +27,6 @@ export const COLUMN_TYPES: Partial<Record<Table, Record<string, 'number' | 'bool
   Payments: { amountCents: 'number', confirmed: 'boolean' },
   Files: { totalCents: 'number' },
   Credentials: { counter: 'number' },
-  Throttles: { count: 'number' },
 }
 
 // null, undefined and "" all mean "unset" (gsdb returns null; the local driver and old sheet rows
@@ -34,7 +36,7 @@ const optionalText = z.preprocess(v => (v == null || v === '' ? undefined : Stri
 const cents = z.preprocess(v => (typeof v === 'string' ? Number(v) : v), z.number().int())
 const bool = z.preprocess(v => String(v).toUpperCase() === 'TRUE', z.boolean())
 
-export const TAB_STATUSES = ['OPEN', 'CLOSED', 'PAID', 'FORGIVEN'] as const
+const TAB_STATUSES = ['OPEN', 'CLOSED', 'PAID', 'FORGIVEN'] as const
 export type TabStatus = (typeof TAB_STATUSES)[number]
 
 export const PAYMENT_METHODS = ['CASH', 'ZELLE', 'OTHER'] as const
@@ -112,8 +114,8 @@ export const credentialRow = z.object({
 
 export const throttleRow = z.object({
   id: text,
-  count,
-  since: text,
+  key: text,
+  at: text,
 })
 
 export type Tab = z.infer<typeof tabRow>

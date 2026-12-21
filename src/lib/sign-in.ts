@@ -16,6 +16,7 @@ import { appUrl } from './env'
 
 const MAX_FAILURES = 10
 const FAILURE_WINDOW_MS = 15 * 60 * 1000
+const FAILURE_DELAY_MS = 500
 
 /** Passkeys are bound to this host: they work on the production domain (or localhost), not on previews. */
 function relyingParty() {
@@ -23,29 +24,47 @@ function relyingParty() {
   return { rpID: url.hostname, origin: url.origin }
 }
 
+/** The sign-in state, unless too many recent failures lock sign-in (a sliding 15-minute window). */
 async function signInState() {
-  const state = await db.getSignInState()
-  const throttle = state.loginThrottle
-  const windowOpen = throttle && Date.now() - Date.parse(throttle.since) < FAILURE_WINDOW_MS
-  if (windowOpen && throttle.count >= MAX_FAILURES) {
-    const minutes = Math.ceil((Date.parse(throttle.since) + FAILURE_WINDOW_MS - Date.now()) / 60_000)
+  const { credentials, failures } = await db.getSignInState()
+  const recent = failures.map(f => Date.parse(f.at)).filter(at => Date.now() - at < FAILURE_WINDOW_MS).sort((a, b) => a - b)
+  if (recent.length >= MAX_FAILURES) {
+    // Unlocks when enough of the recent failures have aged out of the window.
+    const minutes = Math.ceil((recent[recent.length - MAX_FAILURES] + FAILURE_WINDOW_MS - Date.now()) / 60_000)
     throw new ActionError(`Too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`)
   }
-  const recordFailure = () => db.setLoginThrottle(
-    windowOpen ? { count: throttle.count + 1, since: throttle.since } : { count: 1, since: new Date().toISOString() },
-    !!throttle,
-  )
-  return { ...state, recordFailure }
+  const recordFailure = async () => {
+    await db.recordThrottled('login')
+    // Also slows a single client guessing one attempt at a time.
+    await new Promise(r => setTimeout(r, FAILURE_DELAY_MS))
+  }
+  return { credentials, recordFailure }
 }
 
 function totpFor(secret: string) {
   return new TOTP({ issuer: APP.name, label: 'admin', secret: Secret.fromBase32(secret) })
 }
 
-/** One step either side of now, for clock drift. */
-const validCode = (secret: string, code: string) => totpFor(secret).validate({ token: code.replace(/\s/g, ''), window: 1 }) !== null
+const TOTP_PERIOD_S = 30
 
-const totpSecret = (credentials: db.Credential[]) => credentials.find(c => c.kind === 'totp')?.secret
+/** The code's time step, if it's valid now (one step either side, for clock drift). */
+function codeStep(secret: string, code: string): number | null {
+  const delta = totpFor(secret).validate({ token: code.replace(/\s/g, ''), window: 1 })
+  return delta === null ? null : Math.floor(Date.now() / 1000 / TOTP_PERIOD_S) + delta
+}
+
+const totpOf = (credentials: db.Credential[]) => credentials.find(c => c.kind === 'totp' && c.secret) as (db.Credential & { secret: string }) | undefined
+
+/**
+ * Checks a code against the authenticator app and marks its time step used. The credential's
+ * `counter` holds the last accepted step, so a code that was seen once (or an older one) is refused.
+ */
+async function acceptCode(totp: db.Credential & { secret: string }, code: string): Promise<boolean> {
+  const step = codeStep(totp.secret, code)
+  if (step === null || step <= totp.counter) return false
+  await db.updateCredential(totp.id, { counter: step, lastUsedAt: new Date().toISOString() })
+  return true
+}
 
 /** Signs in with the password, and the code when an authenticator app is set up. */
 export async function signInWithPassword(password: string, code: string | undefined): Promise<'signed-in' | 'needs-code'> {
@@ -54,10 +73,10 @@ export async function signInWithPassword(password: string, code: string | undefi
     await recordFailure()
     throw new ActionError('Wrong password. Try again.')
   }
-  const secret = totpSecret(credentials)
-  if (secret) {
+  const totp = totpOf(credentials)
+  if (totp) {
     if (!code) return 'needs-code'
-    if (!validCode(secret, code)) {
+    if (!(await acceptCode(totp, code))) {
       await recordFailure()
       throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
     }
@@ -116,17 +135,18 @@ export async function newTotpSecret() {
 
 export async function enableTotp(secret: string, code: string) {
   const { credentials } = await db.getSignInState()
-  if (totpSecret(credentials)) throw new ActionError('An authenticator app is already set up.')
-  if (!validCode(secret, code)) throw new ActionError("That code didn't match. Check the app shows uohmi and try the newest code.")
-  await db.addCredential({ id: 'totp', kind: 'totp', name: 'Authenticator app', secret, counter: 0 })
+  if (totpOf(credentials)) throw new ActionError('An authenticator app is already set up.')
+  const step = codeStep(secret, code)
+  if (step === null) throw new ActionError("That code didn't match. Check the app shows uohmi and try the newest code.")
+  await db.addCredential({ id: 'totp', kind: 'totp', name: 'Authenticator app', secret, counter: step })
 }
 
 /** Needs a current code, so a stolen session alone can't turn the second factor off. */
 export async function disableTotp(code: string) {
-  const secret = totpSecret((await db.getSignInState()).credentials)
-  if (!secret) return
-  if (!validCode(secret, code)) throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
-  await db.removeCredential('totp')
+  const totp = totpOf((await db.getSignInState()).credentials)
+  if (!totp) return
+  if (!(await acceptCode(totp, code))) throw new ActionError("That code didn't work. Use the newest one from your authenticator app.")
+  await db.removeCredential(totp.id)
 }
 
 export async function passkeyRegistrationOptions() {
@@ -161,6 +181,9 @@ export async function registerPasskey(response: RegistrationResponseJSON, name: 
   })
 }
 
+/** Passkeys only: the authenticator app is removed through disableTotp, which needs a code. */
 export async function removePasskey(id: string) {
+  const { credentials } = await db.getSignInState()
+  if (!credentials.some(c => c.id === id && c.kind === 'passkey')) throw new ActionError('That passkey is already gone.')
   await db.removeCredential(id)
 }

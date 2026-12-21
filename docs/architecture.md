@@ -27,7 +27,7 @@ Seven tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and
 | Files | id, tabId, key, name, createdAt, sha256, purchasedOn, totalCents | one row per attached receipt; the rest is for duplicate checks |
 | Housekeeping | id, lastRunAt | when each background task last ran (see Housekeeping) |
 | Credentials | id, kind, name, secret, publicKey, counter, transports, createdAt, lastUsedAt | sign-in factors (see Auth) |
-| Throttles | id, count, since | `login`: failed sign-ins in the current 15-minute window |
+| Throttles | id, key, at | one row per rate-limited event (`login`: a failed sign-in); appended, never updated |
 
 Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
 
@@ -70,7 +70,8 @@ Sign-in rules are in `lib/sign-in.ts`:
 
 - **Password** (`ADMIN_PASSWORD`), plus a 6-digit code once an authenticator app is set up (TOTP, `otpauth`).
 - **Passkey** alone (`@simplewebauthn`). It already proves you have the device and are present. Passkeys are bound to the production host (or localhost), so they don't work on preview deployments.
-- Ten failures of either in 15 minutes lock sign-in until the window ends. The count lives in the Throttles table, so every server instance sees it.
+- Ten failures of either in 15 minutes lock sign-in, with half a second's delay after each. Each failure is a row appended to Throttles, so every server instance sees it and concurrent attempts can't lose a count. Housekeeping clears them after a day.
+- A TOTP code works once: the credential's `counter` holds the last accepted time step.
 
 Both are managed on `/security`. Each factor is a row in Credentials, so deleting a row in the sheet removes it if you're locked out. Turning TOTP off needs a current code, so a stolen session alone can't.
 

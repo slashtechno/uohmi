@@ -19,7 +19,7 @@ const { getDriver } = await import('./db/driver')
 beforeEach(async () => {
   jar.clear()
   const driver = await getDriver()
-  await driver.remove('Throttles', 'id', 'login')
+  await driver.remove('Throttles', 'key', 'login')
   await driver.remove('Credentials', 'id', 'totp')
 })
 
@@ -35,8 +35,9 @@ test('a session cookie is valid until tampered with or 30 days old', async () =>
   try { expect(isValidSession(cookie)).toBe(false) } finally { Date.now = realNow }
 })
 
-test('ten failures lock sign-in, even with the right password', async () => {
-  for (let i = 0; i < 10; i++) await expect(signIn.signInWithPassword('wrong', undefined)).rejects.toThrow('Wrong password')
+test('ten failures lock sign-in, even with the right password, and concurrent ones all count', async () => {
+  const attempts = await Promise.allSettled(Array.from({ length: 10 }, () => signIn.signInWithPassword('wrong', undefined)))
+  expect(attempts.every(a => a.status === 'rejected' && String(a.reason).includes('Wrong password'))).toBe(true)
   await expect(signIn.signInWithPassword(process.env.ADMIN_PASSWORD!, undefined)).rejects.toThrow('Too many failed attempts')
   expect(jar.has(SESSION_COOKIE)).toBe(false)
 })
@@ -52,4 +53,5 @@ test('with an authenticator app on, the password alone only asks for the code', 
   const code = new TOTP({ secret: Secret.fromBase32(secret) }).generate()
   expect(await signIn.signInWithPassword(password, code)).toBe('signed-in')
   expect(isValidSession(jar.get(SESSION_COOKIE))).toBe(true)
+  await expect(signIn.signInWithPassword(password, code)).rejects.toThrow("code didn't work")  // a code works once
 })

@@ -288,19 +288,26 @@ export async function recordTaskRun(name: string, at: string, firstRun: boolean)
 
 // ── Sign-in ─────────────────────────────────────────────────────────────────
 
-/** Everything a sign-in attempt needs, in one read: the factors and the login throttle. */
-export async function getSignInState(): Promise<{ credentials: Credential[]; loginThrottle: Throttle | null }> {
-  const rows = await (await getDriver()).readMany({ Credentials: null, Throttles: { field: 'id', value: 'login' } })
+/** Everything a sign-in attempt needs, in one read: the factors and the recorded failures. */
+export async function getSignInState(): Promise<{ credentials: Credential[]; failures: Throttle[] }> {
+  const rows = await (await getDriver()).readMany({ Credentials: null, Throttles: { field: 'key', value: 'login' } })
   return {
     credentials: parseRows('Credentials', credentialRow, rows.Credentials),
-    loginThrottle: parseRows('Throttles', throttleRow, rows.Throttles)[0] ?? null,
+    failures: parseRows('Throttles', throttleRow, rows.Throttles),
   }
 }
 
-export async function setLoginThrottle(next: { count: number; since: string }, exists: boolean) {
+export async function recordThrottled(key: string) {
+  await (await getDriver()).insert('Throttles', [{ id: nanoid(10), key, at: now() }])
+}
+
+/** Deletes every key's events once its newest is older than `maxAgeMs` (one write per key). */
+export async function clearStaleThrottles(maxAgeMs: number) {
   const driver = await getDriver()
-  if (exists) await driver.update('Throttles', 'id', 'login', next)
-  else await driver.insert('Throttles', [{ id: 'login', ...next }])
+  const rows = parseRows('Throttles', throttleRow, await driver.all('Throttles'))
+  const newest = new Map<string, number>()
+  for (const r of rows) newest.set(r.key, Math.max(newest.get(r.key) ?? 0, Date.parse(r.at)))
+  for (const [key, at] of newest) if (Date.now() - at > maxAgeMs) await driver.remove('Throttles', 'key', key)
 }
 
 export async function addCredential(credential: Omit<Credential, 'createdAt' | 'lastUsedAt'>) {

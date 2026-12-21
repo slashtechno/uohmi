@@ -9,7 +9,7 @@ const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30
 
 const digest = (value: string) => createHash('sha256').update(value).digest()
 /** Constant-time string comparison (hashing first makes the lengths equal). */
-export const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b))
+const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b))
 
 const sign = (payload: string) => createHmac('sha256', env().SESSION_SECRET).update(payload).digest('base64url')
 
