@@ -57,6 +57,8 @@ export async function emailPayer(
   if (e.RESEND_API_KEY) {
     const { error } = await new Resend(e.RESEND_API_KEY).emails.send({
       from: e.RESEND_FROM_EMAIL!, to: tab.recipientEmail, bcc: e.ADMIN_BCC_EMAIL, subject, html, text,
+      // Replies reach you rather than the sending address, which payers trust more than a no-reply.
+      replyTo: e.REPLY_TO_EMAIL ?? e.ADMIN_BCC_EMAIL,
     })
     if (error) throw new Error(`Resend: ${error.message}`)
   } else if (e.NODE_ENV !== 'production') {

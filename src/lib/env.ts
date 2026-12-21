@@ -16,6 +16,7 @@ const schema = z.object({
   RESEND_API_KEY: optional,
   RESEND_FROM_EMAIL: optional,
   ADMIN_BCC_EMAIL: optional,
+  REPLY_TO_EMAIL: optional,
 
   NTFY_TOPIC: optional,
   NTFY_INCLUDE_PII: z.preprocess(blankToUndefined, z.enum(['true', 'false']).default('false')).transform(v => v === 'true'),
