@@ -1,11 +1,16 @@
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
 import { isValidSession, SESSION_COOKIE } from '@/lib/auth'
+import { runDueTasks } from '@/lib/housekeeping'
 
 // First line of defense: sends signed-out visitors to /login. Admin server actions and route handlers
 // check the session again themselves (lib/action.ts), because actions can be posted to any path.
 export const PUBLIC_PATHS = [/^\/login$/, /^\/pay\//, /^\/api\/public\//]
 
-export function proxy(req: NextRequest) {
+export function proxy(req: NextRequest, event: NextFetchEvent) {
+  // Any request, signed in or not, gives due background tasks a chance to run once the response is
+  // sent. Never at build time, unlike a layout's after().
+  event.waitUntil(runDueTasks().catch(e => console.error('housekeeping failed', e)))
+
   const { pathname, search } = req.nextUrl
   const authed = isValidSession(req.cookies.get(SESSION_COOKIE)?.value)
 

@@ -58,7 +58,7 @@ Admins load files through `/api/files/<key>`. Payers load them through `/api/pub
 
 ## Housekeeping
 
-There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge deleted tabs, sweep abandoned uploads), each with an interval. After an admin page renders, `runDueTasks()` runs in `after()`, so it never delays the page. Each server instance reads the Housekeeping table at most hourly, and records a task's start before running it. Tasks find their own work from the data, so running one late or twice is harmless. To add one, add an entry to `TASKS`.
+There's no scheduler. `lib/housekeeping.ts` lists background tasks (purge deleted tabs, sweep abandoned uploads), each with an interval. The proxy calls `runDueTasks()` on every request, signed in or not, in `waitUntil`, so it runs after the response and never delays it (and never at build time, as a layout's `after()` would). Each server instance reads the Housekeeping table at most hourly, and records a task's start before running it. Tasks find their own work from the data, so running one late or twice is harmless. To add one, add an entry to `TASKS`.
 
 ## Auth
 

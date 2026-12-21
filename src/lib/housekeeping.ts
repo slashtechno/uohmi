@@ -13,7 +13,7 @@ const TASKS: Record<string, { everyMs: number; run: () => Promise<void> }> = {
 const CHECK_EVERY_MS = 60 * 60 * 1000
 let lastCheck = 0
 
-/** Runs the tasks that are due. Called after admin pages render (in `after`), so it never delays one. */
+/** Runs the tasks that are due. The proxy calls it on every request, after responding (`waitUntil`). */
 export async function runDueTasks() {
   if (Date.now() - lastCheck < CHECK_EVERY_MS) return
   lastCheck = Date.now()
