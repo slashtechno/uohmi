@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { appendRows, ItemsEditor, rowsFrom, rowsToItems, type ItemRow } from '@/components/items/ItemsEditor'
+import { AttachToggle } from '@/components/receipts/AttachToggle'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
 import { Button } from '@/components/ui/Button'
 import { MoneyInput, Input } from '@/components/ui/Field'
@@ -18,6 +19,7 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
   const [amount, setAmount] = useState('')
   const [notify, setNotify] = useState(true)
   const [review, setReview] = useState<ItemRow[]>([])
+  const [keepFiles, setKeepFiles] = useState(true)
   const [warnings, setWarnings] = useState<string[]>([])
   const [add, adding] = useAction(addItems)
   const [attach, attaching] = useAction(attachFiles)
@@ -44,7 +46,7 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
     if ('error' in parsed) return toast.error(parsed.error)
     if (parsed.items.length > 0 && !(await add(tabId, parsed.items, canNotify && notify)).ok) return
     // The items are in now, so clear the review either way: trying again must not add them twice.
-    const files = uploads.ready
+    const files = keepFiles ? uploads.ready : []
     discard()
     if (files.length > 0) await attach(tabId, files)
   }
@@ -71,12 +73,13 @@ export function AddExpense({ tabId, canNotify, recipientName }: { tabId: string;
 
       {reviewing && (
         <div className="space-y-3 rounded-lg border border-border p-3">
-          <p className="text-xs text-ink-2">Check what was read, then add it. The receipts are attached too.</p>
+          <p className="text-xs text-ink-2">Check what was read, then add it.</p>
           {warnings.length > 0 && <Notice tone="warning">{warnings.map(w => <p key={w}>{w}</p>)}</Notice>}
           {review.length > 0 && <ItemsEditor rows={review} onChange={setReview} />}
+          <AttachToggle checked={keepFiles} onChange={setKeepFiles} payerSees={!!recipientName} />
           <div className="flex justify-end gap-2">
             <Button size="sm" onClick={discard} disabled={adding || attaching}>Discard</Button>
-            <Button size="sm" variant="primary" onClick={importReviewed} disabled={uploads.busy} pending={adding || attaching}>
+            <Button size="sm" variant="primary" onClick={importReviewed} disabled={uploads.busy || (review.length === 0 && !keepFiles)} pending={adding || attaching}>
               {review.length > 0 ? `Add ${plural(reviewCount, 'item')}` : 'Attach receipts'}
             </Button>
           </div>

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft } from 'lucide-react'
 import { appendRows, blankRow, ItemsEditor, rowsFrom, rowsToItems, type ItemRow } from '@/components/items/ItemsEditor'
 import { ModePicker } from '@/components/ModePicker'
+import { AttachToggle } from '@/components/receipts/AttachToggle'
 import { ReceiptDropzone } from '@/components/receipts/ReceiptDropzone'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -23,6 +24,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
   const [notes, setNotes] = useState('')
   const [rows, setRows] = useState<ItemRow[]>([blankRow()])
   const [readItems, setReadItems] = useState(true)
+  const [attachFiles, setAttachFiles] = useState(true)
   const [warnings, setWarnings] = useState<string[]>([])
   const [create, pending] = useAction(createTab)
   const memo = isMemo(mode)
@@ -41,7 +43,7 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
     if ('error' in items) return toast.error(items.error)
     await create({
       mode, title, notes, recipientName, recipientEmail: memo ? '' : recipientEmail,
-      items: items.items, attachments: uploads.ready, finalize,
+      items: items.items, attachments: attachFiles ? uploads.ready : [], finalize,
     })
   }
 
@@ -89,8 +91,9 @@ export function NewTabForm({ initialMode }: { initialMode: Mode }) {
               uploads={uploads.uploads}
               onFiles={uploads.add}
               onRemove={uploads.remove}
-              label={readItems ? 'Add receipts to read and attach' : 'Attach receipts'}
+              label={!readItems ? 'Attach receipts' : attachFiles ? 'Add receipts to read and attach' : 'Add receipts to read'}
             />
+            {readItems && <AttachToggle checked={attachFiles} onChange={setAttachFiles} payerSees={!memo} />}
             {warnings.length > 0 && <Notice tone="warning">{warnings.map(w => <p key={w}>{w}</p>)}</Notice>}
           </section>
 
