@@ -77,7 +77,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
         {pending.length > 0 && (
           <Notice tone="warning">
             {pending.map(p => (
-              <p key={p.id}>You reported {formatMoney(p.amountCents)} via {PAYMENT_METHOD_LABELS[p.method].toLowerCase()} on {formatDate(p.createdAt)}. It&apos;ll count once it&apos;s confirmed.</p>
+              <p key={p.id}>You reported {formatMoney(p.amountCents)} via {PAYMENT_METHOD_LABELS[p.method]} on {formatDate(p.createdAt)}. It&apos;ll count once it&apos;s confirmed.</p>
             ))}
           </Notice>
         )}

@@ -86,12 +86,14 @@ export async function updateDetails(id: string, fields: { title?: string; notes?
   await db.updateTab(id, { ...rest, ...(tone && !isMemo(tab.mode) ? { mode: tone } : {}) })
 }
 
-export async function closeTab(id: string): Promise<Outcome> {
+/** Closing a tab that's already paid off settles it instead; nobody gets a $0 total. */
+export async function closeTab(id: string): Promise<Outcome & { settled: boolean }> {
   const { tab } = await load(id, 'close')
   await db.setTabStatus(id, 'CLOSED')
   await settleIfPaid(id)
   const settled = (await load(id)).tab.status === 'PAID'
-  return isMemo(tab.mode) || settled ? { email: 'skipped' } : notify('finalized', id)
+  if (isMemo(tab.mode) || settled) return { email: 'skipped', settled }
+  return { ...(await notify('finalized', id)), settled }
 }
 
 export async function reopenTab(id: string) {

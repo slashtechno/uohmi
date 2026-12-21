@@ -80,7 +80,8 @@ export const updateDetails = adminAction(async (tabId: string, input: z.input<ty
 })
 
 export const closeTab = adminAction(async (tabId: string) => {
-  return { message: withEmailNote('Tab closed', await tabs.closeTab(id.parse(tabId))) }
+  const outcome = await tabs.closeTab(id.parse(tabId))
+  return { message: withEmailNote(outcome.settled ? 'Closed. Already paid in full' : 'Tab closed', outcome) }
 })
 
 export const reopenTab = adminAction(async (tabId: string) => {

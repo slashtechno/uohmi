@@ -40,7 +40,7 @@ export function PaymentsCard({ tabId, payments, balance, canRecord }: { tabId: s
                 <ConfirmAction
                   trigger={<Button variant="success" size="sm" className="flex-1"><Check />Confirm</Button>}
                   title="Confirm payment"
-                  description={`Mark this ${METHOD_LABELS[p.method].toLowerCase()} payment of ${formatMoney(p.amountCents)} as received?`}
+                  description={`Mark this ${METHOD_LABELS[p.method]} payment of ${formatMoney(p.amountCents)} as received?`}
                   confirmLabel="Confirm"
                   action={() => confirmPayment(tabId, p.id)}
                 />
