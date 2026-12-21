@@ -4,7 +4,7 @@ import { after } from 'next/server'
 import { AttachmentGallery } from '@/components/receipts/AttachmentGallery'
 import { Card } from '@/components/ui/Card'
 import { Notice, NoteQuote } from '@/components/ui/Notice'
-import { accentStyle, TONE_BRANDS, type Tone } from '@/lib/branding'
+import { accentStyle, APP, TONE_BRANDS, type Tone } from '@/lib/branding'
 import { getTabByToken, getTabDetail, PAYMENT_METHOD_LABELS } from '@/lib/db'
 import { formatDate, formatDay, formatMoney } from '@/lib/format'
 import { pushAdmin } from '@/lib/notify'
@@ -12,8 +12,7 @@ import { Confetti } from './Confetti'
 import { PayForm } from './PayForm'
 
 export const dynamic = 'force-dynamic'
-const UNTITLED = 'Your invoice'
-export const metadata: Metadata = { title: UNTITLED, robots: { index: false } }
+export const metadata: Metadata = { title: APP.name, robots: { index: false } }
 
 export default async function PayPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
@@ -49,7 +48,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
           <p className="font-serif text-2xl font-bold text-accent">{brand.name}</p>
           <p className="text-ink-2">{brand.payPageTagline}</p>
         </div>
-        <h1 className="text-lg font-semibold text-ink">{tab.title || UNTITLED}</h1>
+        <h1 className="text-lg font-semibold text-ink">{tab.title || brand.untitled}</h1>
 
         <ul className="space-y-2">
           {items.map(item => (

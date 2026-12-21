@@ -36,6 +36,8 @@ interface ToneBrand {
   pickerLabel: string
   pickerHint: string
   payPageTagline: string
+  /** The pay page's heading when the tab has no title. */
+  untitled: string
   paidMessage: string
   emailOpener: string
   emailIntro: Record<EmailEvent, (latest: string) => string>
@@ -45,7 +47,7 @@ interface ToneBrand {
 
 const sharedIntro = {
   'items-added': (latest: string) => `Just added: ${latest}. Running total below.`,
-  cancelled: () => "The invoice has been cancelled. You're all clear.",
+  cancelled: () => "This tab has been cancelled. You're all clear.",
   'link-updated': () => 'Your payment link has been updated. Use the button below.',
   merged: () => 'Two tabs rolled into one. Updated total below.',
 }
@@ -56,6 +58,7 @@ export const TONE_BRANDS: Record<Tone, ToneBrand> = {
     pickerLabel: 'onu',
     pickerHint: 'They offered to cover it',
     payPageTagline: 'Just keeping track, nothing serious.',
+    untitled: 'Your tab',
     paidMessage: 'Paid, appreciate it!',
     emailOpener: 'A quick rundown of the costs.',
     emailIntro: {
@@ -72,6 +75,7 @@ export const TONE_BRANDS: Record<Tone, ToneBrand> = {
     pickerLabel: 'uohmi',
     pickerHint: 'You fronted it',
     payPageTagline: 'A legally questionable record of kindness.',
+    untitled: 'The damage',
     paidMessage: "Settled. You're free. Your conscience is clean.",
     emailOpener: 'A precise account of the damage.',
     emailIntro: {

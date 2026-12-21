@@ -62,7 +62,7 @@ export function TabEmail(props: TabEmailProps) {
             {event === 'cancelled' ? (
               <>
                 <Text style={{ fontSize: '15px', lineHeight: '1.6' }}>
-                  The invoice{title ? ` for ${title}` : ''} has been cancelled, so there&apos;s nothing to pay.
+                  The tab{title ? ` for ${title}` : ''} has been cancelled, so there&apos;s nothing to pay.
                 </Text>
                 {note}
               </>
@@ -97,7 +97,7 @@ export function TabEmail(props: TabEmailProps) {
 
                 {attachmentCount > 0 && (
                   <Text style={{ margin: '24px 0 0', fontSize: '14px', color: INK_2, textAlign: 'center' }}>
-                    {plural(attachmentCount, 'receipt')} {attachmentCount === 1 ? 'is' : 'are'} on your invoice page.
+                    {plural(attachmentCount, 'receipt')} {attachmentCount === 1 ? 'is' : 'are'} on your pay page.
                   </Text>
                 )}
 
@@ -112,7 +112,7 @@ export function TabEmail(props: TabEmailProps) {
 
                 {event === 'opened' && footnote('Still adding expenses. Pay now or wait for the final total.')}
                 {event === 'finalized' && footnote(brand.emailIntro.finalized(''))}
-                {event === 'merged' && replacedLink && footnote('Your previous invoice link no longer works. Use the button above.')}
+                {event === 'merged' && replacedLink && footnote('Your previous link no longer works. Use the button above.')}
               </>
             )}
           </Section>

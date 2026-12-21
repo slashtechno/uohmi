@@ -1,6 +1,5 @@
 'use client'
 import { RadioGroup } from 'radix-ui'
-import { cn } from '@/lib/cn'
 
 /** A compact choice between a few options, for settings that change how the form below it behaves. */
 export function Segmented<T extends string>({ label, options, value, onChange }: {

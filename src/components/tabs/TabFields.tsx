@@ -15,7 +15,7 @@ export function TabFields({ memo, values, onChange, focusName }: {
 }) {
   return (
     <>
-      <Field label="Title (optional)" hint={memo ? undefined : 'Shown to them as the heading. Without one, they see “Your invoice”.'}>
+      <Field label="Title (optional)" hint={memo ? undefined : 'Shown to them as the heading. Leave it blank for your tone’s default.'}>
         {id => <Input id={id} value={values.title} onChange={e => onChange({ title: e.target.value })} placeholder={memo ? 'Lake trip, office supplies…' : 'Dinner at Joe’s Pizza'} maxLength={120} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
