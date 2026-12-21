@@ -88,7 +88,8 @@ export async function parseReceipt(file: ArrayBuffer, mediaType: MediaType): Pro
   if (currency && currency !== 'USD') warnings.push(`Amounts are in ${currency}; they were imported as dollars without conversion.`)
 
   return {
-    items: out.items.filter(i => i.amountCents > 0 && i.description.trim()),
+    // Keep any stray discount line: dropping it would push the imported items past the checked total.
+    items: out.items.filter(i => i.amountCents !== 0 && i.description.trim()),
     title: out.title.trim(),
     warnings,
   }
