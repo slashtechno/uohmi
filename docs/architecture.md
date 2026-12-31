@@ -31,7 +31,7 @@ Seven tables (`src/lib/db/schema.ts`). Every row is parsed with zod on read, and
 
 Rows come back in insertion order, which is the order things happened. Nothing sorts by timestamp.
 
-**Status** is `OPEN` → `CLOSED` → `PAID`, or `FORGIVEN` from either live state. A closed tab whose balance reaches zero becomes `PAID` automatically. An open (running) tab that's paid up stays open, because more items may come.
+**Status** is `OPEN` → `CLOSED` → `PAID`, or `FORGIVEN` from either live state. A closed tab whose balance reaches zero becomes `PAID` automatically. An open (running) tab that's paid up stays open, because more items may come. The pay link of a `PAID` or `FORGIVEN` tab keeps showing the full invoice and its receipts, without the payment form.
 
 **Mode** is `onu` (default tone), `uohmi` (pointed tone) or `memo`. A memo is private: it has no pay link (`getTabByToken` returns nothing for it), never emails or pushes, and doesn't need a recipient. "Send as invoice" converts it. Legacy values `defraymi`/`spotmi`/`onmi` read as `onu`.
 
